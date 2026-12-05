@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:store": "vite build --mode store",
     "preview": "vite preview",
     "icons": "node icons/generate-icons.js",
     "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('.build-test/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\" && node --test .build-test/tests/"

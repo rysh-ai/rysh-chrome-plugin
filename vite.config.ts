@@ -67,11 +67,13 @@ function copyExtensionFiles(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), copyExtensionFiles()],
   define: {
     // Baked into the bundled React app (src/services/api.ts, auth.ts).
     __RYSH_DEFAULT_SERVER_URL__: JSON.stringify(SERVER_URL),
+    // CHROME b LOW-C1: `vite build --mode store` (npm run build:store) is the Web Store build: https only.
+    __RYSH_STORE_BUILD__: JSON.stringify(mode === 'store'),
   },
   build: {
     outDir: 'dist',
@@ -86,4 +88,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

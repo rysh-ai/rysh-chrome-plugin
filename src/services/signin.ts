@@ -5,7 +5,7 @@
 // 'error' and no cookies, and the token is stored with the origin of the exchange's own response, which must be the
 // origin the flow started at (N-1). The server returns a 15 min extension token and no refresh token; none is kept.
 
-import { allowedOrigin, type UserToken } from './panes';
+import { allowedOrigin, STORE_BUILD, type UserToken } from './panes';
 
 export interface SignInDeps {
   origin: string; // the rysh server the user chose
@@ -26,7 +26,7 @@ const b64url = (b: Uint8Array) =>
 const fail = (error: string): SignInResult => ({ ok: false, error });
 
 export async function signIn(d: SignInDeps): Promise<SignInResult> {
-  const origin = allowedOrigin(d.origin);
+  const origin = allowedOrigin(d.origin, d.storeBuild ?? STORE_BUILD);
   if (!origin) return fail('The rysh server must be an https address.');
   const verifier = b64url(d.randomBytes(48));
   const challenge = b64url(await d.sha256(new TextEncoder().encode(verifier)));

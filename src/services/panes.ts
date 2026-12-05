@@ -60,7 +60,6 @@ declare const __RYSH_STORE_BUILD__: boolean | undefined;
 export const STORE_BUILD: boolean = typeof __RYSH_STORE_BUILD__ !== 'undefined' && __RYSH_STORE_BUILD__ === true;
 
 /** origin itself when it is a bare https origin (http only for a localhost dev server, never in a store build), else null. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function allowedOrigin(origin: string, storeBuild: boolean = STORE_BUILD): string | null {
   let u: URL;
   try {
@@ -69,7 +68,7 @@ export function allowedOrigin(origin: string, storeBuild: boolean = STORE_BUILD)
     return null;
   }
   if (u.origin !== origin) return null;
-  if (u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) return u.origin;
+  if (u.protocol === 'https:' || (!storeBuild && u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) return u.origin;
   return null;
 }
 
