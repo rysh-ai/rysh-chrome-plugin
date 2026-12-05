@@ -1,12 +1,14 @@
 // CHROME a (root out/web-chrome-a-design.md): the Panes tab's data half. Kept free of React and chrome.* so
 // node --test drives it with a fake fetch and a fake WebSocket.
 //
-// - The list is the caller's own session shares, GET /api/me/sessions (design 119 S3): a user JWT in the
-//   Authorization header only. The extension's API key is never sent here; with no sign-in nothing is called.
-// - Attach is the signed-in share viewer socket (SC-C4): the JWT rides only as the rysh.bearer.<jwt>
-//   subprotocol next to rysh.share.v2, never in the URL. Frames: output, focus (the sharer's pane), presence.
-// - Typing is submit_input on the share's /command route, aimed at the followed pane; the server allows it only
-//   for the share's controller (the take), so a 403 says "take control to type".
+// - Every call is an /api/me/sessions route (T2 1826/1837: the extension token is refused anywhere else), sent
+//   only to the origin that minted the token, over https/wss (http/ws only for a localhost dev server).
+// - The list is the caller's own session shares, GET /api/me/sessions: the token in the Authorization header
+//   only. The extension's API key is never sent; with no sign-in nothing is called.
+// - Attach is GET /api/me/sessions/:id/ws: the token rides only as the rysh.bearer.<token> subprotocol next to
+//   rysh.share.v2, never in the URL. Frames: output, focus (the sharer's pane), presence.
+// - Typing is submit_input on POST /api/me/sessions/:id/command, aimed at the followed pane; the server allows
+//   it only while this extension holds the take, so a 403 says "take control to type".
 
 export interface MySession {
   share_id: string;
@@ -30,8 +32,6 @@ export interface UserToken {
 }
 
 export interface PanesDeps {
-  /** RED: the old code still calls this base and ignores the token's origin. */
-  serverURL?: string;
   /** The rysh.ai extension token (sign-in hand-off), never the extension's API key. */
   getUserToken: () => Promise<UserToken | null>;
   fetch: typeof fetch;
@@ -50,9 +50,25 @@ export const MAX_LINE_BYTES = 4096;
 // C0 (incl. CR, LF, tab, ESC), DEL and C1: typed into a terminal they can do more than the line says.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-const base = (d: PanesDeps) => (d.serverURL ?? '').trim().replace(/\/+$/, '');
-const sharePath = (s: MySession) =>
-  `/api/workspaces/${encodeURIComponent(s.workspace_id)}/shares/${encodeURIComponent(s.share_id)}`;
+// Security-lead 15752 LOW-2: https only, http just for a localhost dev server.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** The token's own origin when it is safe to call, else null (LOW-1: nothing goes anywhere else). */
+function originOf(t: UserToken | null): string | null {
+  if (!t) return null;
+  let u: URL;
+  try {
+    u = new URL(t.origin);
+  } catch {
+    return null;
+  }
+  if (u.origin !== t.origin) return null;
+  if (u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) return u.origin;
+  return null;
+}
+
+// MED-1: the extension token is taken only by /api/me/sessions routes (T2 1826/1837).
+const sessionPath = (s: MySession) => `/api/me/sessions/${encodeURIComponent(s.share_id)}`;
 
 const isSession = (v: unknown): v is MySession => {
   const x = v as Partial<MySession> | null;
@@ -61,11 +77,13 @@ const isSession = (v: unknown): v is MySession => {
 };
 
 export async function listMySessions(d: PanesDeps): Promise<SessionsResult> {
-  const jwt = (await d.getUserToken())?.token;
-  if (!jwt) return { state: 'signed_out' };
+  const t = await d.getUserToken();
+  if (!t) return { state: 'signed_out' };
+  const origin = originOf(t);
+  if (!origin) return { state: 'error', message: 'The sign-in is for an address this extension does not call. Sign in again.' };
   let res: Response;
   try {
-    res = await d.fetch(`${base(d)}/api/me/sessions`, { headers: { Authorization: `Bearer ${jwt}` } });
+    res = await d.fetch(`${origin}/api/me/sessions`, { headers: { Authorization: `Bearer ${t.token}` } });
   } catch {
     return { state: 'error', message: 'rysh.ai could not be reached.' };
   }
@@ -78,10 +96,12 @@ export async function listMySessions(d: PanesDeps): Promise<SessionsResult> {
 }
 
 export async function attach(d: PanesDeps, s: MySession, h: AttachHandlers, WS: typeof WebSocket): Promise<{ close: () => void }> {
-  const jwt = (await d.getUserToken())?.token;
-  if (!jwt) throw new Error('Sign in to see your panes.');
-  const url = base(d).replace(/^http/, 'ws') + sharePath(s) + '/ws';
-  const ws = new WS(url, [SHARE_V2, `rysh.bearer.${jwt}`]);
+  const t = await d.getUserToken();
+  if (!t) throw new Error('Sign in to see your panes.');
+  const origin = originOf(t);
+  if (!origin) throw new Error('The sign-in is for an address this extension does not call. Sign in again.');
+  const url = origin.replace(/^http/, 'ws') + sessionPath(s) + '/ws';
+  const ws = new WS(url, [SHARE_V2, `rysh.bearer.${t.token}`]);
   ws.onmessage = (ev: MessageEvent) => {
     let f: { type?: unknown; data?: unknown; pane_id?: unknown };
     try {
@@ -108,15 +128,17 @@ export function lineProblem(text: string): string {
 export async function sendLine(d: PanesDeps, s: MySession, text: string, paneID?: string): Promise<SendResult> {
   const problem = lineProblem(text);
   if (problem) return { ok: false, message: problem };
-  const jwt = (await d.getUserToken())?.token;
-  if (!jwt) return { ok: false, message: 'Sign in to type.' };
+  const t = await d.getUserToken();
+  if (!t) return { ok: false, message: 'Sign in to type.' };
+  const origin = originOf(t);
+  if (!origin) return { ok: false, message: 'The sign-in is for an address this extension does not call. Sign in again.' };
   const body: Record<string, string> = { command: 'submit_input', payload: text };
   if (paneID) body.target_pane_id = paneID;
   let res: Response;
   try {
-    res = await d.fetch(`${base(d)}${sharePath(s)}/command`, {
+    res = await d.fetch(`${origin}${sessionPath(s)}/command`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
   } catch {

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { authService } from '../services/auth';
 import { getUserToken } from '../services/userToken';
 import { attach, listMySessions, sendLine, type MySession, type PanesDeps, type SessionsResult } from '../services/panes';
 
@@ -12,7 +11,7 @@ const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()]
 const plain = (s: string) => s.replace(ANSI, '').replace(/\r(?!\n)/g, '');
 
 async function deps(): Promise<PanesDeps> {
-  return { serverURL: await authService.getServerURL(), getUserToken, fetch: (...a) => fetch(...a) };
+  return { getUserToken, fetch: (...a) => fetch(...a) };
 }
 
 function SessionList({ onOpen }: { onOpen: (s: MySession) => void }) {
