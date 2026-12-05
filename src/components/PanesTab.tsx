@@ -1,0 +1,98 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { authService } from '../services/auth';
+import { getUserToken } from '../services/userToken';
+import { attach, listMySessions, sendLine, type MySession, type PanesDeps, type SessionsResult } from '../services/panes';
+
+// CHROME a (root out/web-chrome-a-design.md): your live rysh sessions and one attached pane. Host output is shown
+// as plain text (ANSI stripped, never as HTML): it comes from a terminal, not from this extension.
+
+const MAX_OUTPUT = 200_000;
+// CSI, OSC (BEL or ST ended), charset and keypad sequences.
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b[=>]/g;
+const plain = (s: string) => s.replace(ANSI, '').replace(/\r(?!\n)/g, '');
+
+async function deps(): Promise<PanesDeps> {
+  return { serverURL: await authService.getServerURL(), getUserToken, fetch: (...a) => fetch(...a) };
+}
+
+function SessionList({ onOpen }: { onOpen: (s: MySession) => void }) {
+  const [res, setRes] = useState<SessionsResult | null>(null);
+  const load = useCallback(async () => setRes(await listMySessions(await deps())), []);
+  useEffect(() => { void load(); }, [load]);
+
+  if (!res) return <p className="text-[12px] text-muted p-4">Loading your sessions…</p>;
+  if (res.state === 'signed_out') return <p className="text-[12px] text-muted p-4">Sign in to rysh.ai to see your panes.</p>;
+  if (res.state === 'relay_off') return <p className="text-[12px] text-muted p-4">Session relay is off on this server.</p>;
+  if (res.state === 'error') return <p className="text-[12px] text-red-400 p-4">{res.message}</p>;
+  if (res.sessions.length === 0) {
+    return <p className="text-[12px] text-muted p-4">No live sessions. Run <code>##share</code> in rysh to see one here.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-1 p-2 overflow-y-auto">
+      {res.sessions.map((s) => (
+        <li key={s.share_id}>
+          <button type="button" className="w-full text-left rounded-[8px] bg-surface2 px-3 py-2 hover:bg-surface" onClick={() => onOpen(s)}>
+            <span className="block text-[12.5px] text-text">{s.alias || s.session_name}</span>
+            <span className="block text-[10.5px] text-dim">{s.session_name} · {s.state}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AttachView({ session, onBack }: { session: MySession; onBack: () => void }) {
+  const [output, setOutput] = useState('');
+  const [focus, setFocus] = useState('');
+  const [closed, setClosed] = useState(false);
+  const [line, setLine] = useState('');
+  const [note, setNote] = useState('');
+  const outRef = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    let handle: { close: () => void } | null = null;
+    let live = true;
+    void (async () => {
+      try {
+        const h = await attach(await deps(), session, {
+          onOutput: (d) => setOutput((o) => (o + plain(d)).slice(-MAX_OUTPUT)),
+          onFocus: setFocus,
+          onClose: () => setClosed(true),
+        }, WebSocket);
+        if (live) handle = h; else h.close();
+      } catch (e) {
+        setNote((e as Error).message);
+      }
+    })();
+    return () => { live = false; handle?.close(); };
+  }, [session]);
+
+  useEffect(() => { if (outRef.current) outRef.current.scrollTop = outRef.current.scrollHeight; }, [output]);
+
+  const send = async () => {
+    const r = await sendLine(await deps(), session, line, focus || undefined);
+    if (r.ok) { setLine(''); setNote(''); } else setNote(r.message);
+  };
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border">
+        <button type="button" className="text-[11px] text-primary-light" onClick={onBack}>← Sessions</button>
+        <span className="text-[12px] text-text truncate">{session.alias || session.session_name}</span>
+        <span className="text-[10.5px] text-dim ml-auto">{closed ? 'ended' : focus ? `pane ${focus}` : 'waiting for output'}</span>
+      </div>
+      <pre ref={outRef} className="pane-output flex-1 overflow-auto whitespace-pre-wrap">{output}</pre>
+      {note && <p className="text-[11px] text-red-400 px-3 py-1">{note}</p>}
+      <form className="flex gap-2 p-2 border-t border-border" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <input className="flex-1 bg-surface2 rounded-[6px] px-2 py-1 text-[12px] text-text" value={line}
+          onChange={(e) => setLine(e.target.value)} placeholder="Type a line for the followed pane" disabled={closed} />
+        <button type="submit" className="text-[12px] text-primary-light" disabled={closed || line.trim() === ''}>Send</button>
+      </form>
+    </div>
+  );
+}
+
+export default function PanesTab() {
+  const [open, setOpen] = useState<MySession | null>(null);
+  return open ? <AttachView session={open} onBack={() => setOpen(null)} /> : <SessionList onOpen={setOpen} />;
+}

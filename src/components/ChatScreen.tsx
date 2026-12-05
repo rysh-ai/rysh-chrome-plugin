@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { apiService } from '../services/api';
 import { useKeyboard } from '../hooks/useKeyboard';
@@ -9,6 +9,7 @@ import ErrorBanner from './ErrorBanner';
 import ApprovalDialog from './ApprovalDialog';
 import BrowserActionIndicator from './BrowserActionIndicator';
 import DebugOverlay from './DebugOverlay';
+import PanesTab from './PanesTab';
 
 /**
  * ChatScreen — the main pane view.
@@ -17,6 +18,7 @@ import DebugOverlay from './DebugOverlay';
  *   Header → PaneOutput → ErrorBanner → PaneInput
  */
 export default function ChatScreen() {
+  const [tab, setTab] = useState<'chat' | 'panes'>('chat');
   useKeyboard();
   const browserAction = useStore(s => s.browserAction);
 
@@ -139,15 +141,23 @@ export default function ChatScreen() {
   return (
     <div className="flex flex-col w-full h-full bg-bg overflow-hidden">
       <Header />
-      <BrowserActionIndicator action={browserAction} />
-      <PaneOutput />
-      <ErrorBanner />
-      <ApprovalDialog />
-      <PaneInput />
-      {/* Keyboard hint */}
-      <div className="text-[10px] text-dim text-center py-1 bg-surface border-t border-border shrink-0 select-none">
-        Enter to send &nbsp;·&nbsp; Double-Esc to cycle modes
+      <div className="flex gap-3 px-3 py-1 border-b border-border text-[11.5px] shrink-0" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'text-text' : 'text-dim'} onClick={() => setTab('chat')}>Browser pane</button>
+        <button type="button" role="tab" aria-selected={tab === 'panes'} className={tab === 'panes' ? 'text-text' : 'text-dim'} onClick={() => setTab('panes')}>My panes</button>
       </div>
+      {tab === 'panes' ? <PanesTab /> : (
+        <>
+          <BrowserActionIndicator action={browserAction} />
+          <PaneOutput />
+          <ErrorBanner />
+          <ApprovalDialog />
+          <PaneInput />
+          {/* Keyboard hint */}
+          <div className="text-[10px] text-dim text-center py-1 bg-surface border-t border-border shrink-0 select-none">
+            Enter to send &nbsp;·&nbsp; Double-Esc to cycle modes
+          </div>
+        </>
+      )}
       <DebugOverlay />
     </div>
   );
