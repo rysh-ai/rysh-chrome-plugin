@@ -1,6 +1,6 @@
 // CHROME b SB-1 Option A (T2 ledger 1880/1881): the Web Store build carries no host permission at all (activeTab
 // only), no web-accessible resource any site can load, and no content script; the browser-pane executor is left
-// out of it. scripts/package-store.sh refuses a store manifest that has any of them, an extra or missing
+// out of it, and so is scripting (T2 1883 LOW-S1: only the executor used it). scripts/package-store.sh refuses a store manifest that has any of them, an extra or missing
 // permission, a key or update_url field, optional permissions, or another version.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +16,10 @@ const sm = require(resolve(process.cwd(), 'scripts/store-manifest.cjs')) as {
 
 const dev = JSON.parse(readFileSync('manifest.json', 'utf8')) as Manifest;
 
-test('store manifest: no host permission, no web-accessible match, no content script; the 6 permissions', () => {
+test('store manifest: no host permission, no web-accessible match, no content script; the 5 permissions', () => {
   const m = sm.storeManifest(dev, '0.2.31');
   assert.equal(m.version, '0.2.31');
-  assert.deepEqual([...(m.permissions ?? [])].sort(), ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage', 'tabs']);
+  assert.deepEqual([...(m.permissions ?? [])].sort(), ['activeTab', 'identity', 'sidePanel', 'storage', 'tabs']);
   assert.ok(!('host_permissions' in m) || (m.host_permissions as unknown[]).length === 0, JSON.stringify(m.host_permissions));
   assert.ok(!('web_accessible_resources' in m), JSON.stringify(m.web_accessible_resources));
   assert.ok(!('content_scripts' in m), JSON.stringify(m.content_scripts));
@@ -38,6 +38,7 @@ test('store manifest check refuses every broad or extra field', () => {
     ['optional host', { ...ok, optional_host_permissions: ['https://*/*'] }],
     ['optional permission', { ...ok, optional_permissions: ['downloads'] }],
     ['extra permission', { ...ok, permissions: [...(ok.permissions ?? []), 'cookies'] }],
+    ['scripting', { ...ok, permissions: [...(ok.permissions ?? []), 'scripting'] }],
     ['missing permission', { ...ok, permissions: (ok.permissions ?? []).filter((p) => p !== 'identity') }],
     ['key', { ...ok, key: 'MIIB' }],
     ['update_url', { ...ok, update_url: 'https://evil.test/u.xml' }],
