@@ -15,6 +15,7 @@ export interface SignInDeps {
   randomBytes: (n: number) => Uint8Array;
   sha256: (data: Uint8Array) => Promise<Uint8Array>;
   store: (t: UserToken) => Promise<void>;
+  storeBuild?: boolean; // a Web Store build: https only (LOW-C1); default STORE_BUILD
 }
 
 export type SignInResult = { ok: true } | { ok: false; error: string };

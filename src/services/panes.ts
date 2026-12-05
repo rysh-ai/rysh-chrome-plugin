@@ -54,8 +54,14 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** The token's own origin when it is safe to call, else null (LOW-1: nothing goes anywhere else). */
-/** origin itself when it is a bare https origin (http only for a localhost dev server), else null. */
-export function allowedOrigin(origin: string): string | null {
+// CHROME b LOW-C1 (T2 1855): a Web Store build (vite build --mode store) talks https only, localhost included.
+// Undefined outside a vite build (the node tests), so tests pass storeBuild themselves.
+declare const __RYSH_STORE_BUILD__: boolean | undefined;
+export const STORE_BUILD: boolean = typeof __RYSH_STORE_BUILD__ !== 'undefined' && __RYSH_STORE_BUILD__ === true;
+
+/** origin itself when it is a bare https origin (http only for a localhost dev server, never in a store build), else null. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function allowedOrigin(origin: string, storeBuild: boolean = STORE_BUILD): string | null {
   let u: URL;
   try {
     u = new URL(origin);
