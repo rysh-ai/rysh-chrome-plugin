@@ -2,13 +2,16 @@
 // (GET /api/me/sessions, user JWT only) and attaches to one through the share viewer socket
 // (rysh.share.v2 + rysh.bearer.<jwt> subprotocols, never a token in the URL); typing goes as
 // submit_input to the followed pane, which the server allows only for the share's controller.
+// Security-lead 15752: the extension token is refused on /api/workspaces/* (T2 1826/1837), so every call is
+// an /api/me/sessions route; the token goes only to the origin that minted it, over https/wss (http/ws only
+// for a localhost dev server).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { attach, lineProblem, listMySessions, sendLine, type MySession, type PanesDeps } from '../src/services/panes';
 
 type Call = { url: string; init?: RequestInit };
 
-function deps(token: string | null, reply: (c: Call) => { status: number; body?: unknown }): { d: PanesDeps; calls: Call[] } {
+function deps(token: string | null, reply: (c: Call) => { status: number; body?: unknown }, origin = 'https://rysh.example'): { d: PanesDeps; calls: Call[] } {
   const calls: Call[] = [];
   const f = (async (url: string, init?: RequestInit) => {
     const c = { url: String(url), init };
@@ -16,7 +19,7 @@ function deps(token: string | null, reply: (c: Call) => { status: number; body?:
     const r = reply(c);
     return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body } as Response;
   }) as typeof fetch;
-  return { d: { serverURL: 'https://rysh.example', getUserToken: async () => token, fetch: f }, calls };
+  return { d: { getUserToken: async () => (token ? { token, origin } : null), fetch: f }, calls };
 }
 
 const header = (c: Call, name: string) => new Headers(c.init?.headers).get(name);
@@ -63,7 +66,7 @@ test('attach streams output and follows focus over the share socket', async () =
   const a = await attach(d, session, { onOutput: (s) => out.push(s), onFocus: (p) => focus.push(p), onClose: () => {} },
     FakeWebSocket as unknown as typeof WebSocket);
   const ws = FakeWebSocket.last!;
-  assert.equal(ws.url, 'wss://rysh.example/api/workspaces/ws-1/shares/sh-1/ws');
+  assert.equal(ws.url, 'wss://rysh.example/api/me/sessions/sh-1/ws');
   assert.deepEqual(ws.protocols, ['rysh.share.v2', 'rysh.bearer.jwt-1']);
   ws.onmessage?.({ data: JSON.stringify({ type: 'output', data: 'hello' }) });
   ws.onmessage?.({ data: JSON.stringify({ type: 'focus', pane_id: 'p-2' }) });
@@ -78,7 +81,7 @@ test('attach streams output and follows focus over the share socket', async () =
 test('attach sends input as submit_input to the followed pane', async () => {
   const { d, calls } = deps('jwt-1', () => ({ status: 202 }));
   assert.deepEqual(await sendLine(d, session, 'ls -la', 'p-2'), { ok: true });
-  assert.equal(calls[0].url, 'https://rysh.example/api/workspaces/ws-1/shares/sh-1/command');
+  assert.equal(calls[0].url, 'https://rysh.example/api/me/sessions/sh-1/command');
   assert.equal(calls[0].init?.method, 'POST');
   assert.equal(header(calls[0], 'Authorization'), 'Bearer jwt-1');
   assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { command: 'submit_input', payload: 'ls -la', target_pane_id: 'p-2' });
@@ -99,4 +102,34 @@ test('a line with a newline or control character is refused before any call', as
   assert.equal(lineProblem('git status'), '');
   assert.equal((await sendLine(d, session, 'a\u0007b', 'p-2')).ok, false);
   assert.equal(calls.length, 0);
+});
+
+test('the client never calls a /api/workspaces path', async () => {
+  const { d, calls } = deps('jwt-1', () => ({ status: 200, body: { sessions: [session] } }));
+  await listMySessions(d);
+  await sendLine(d, session, 'ls', 'p-2');
+  await attach(d, session, { onOutput: () => {}, onFocus: () => {}, onClose: () => {} }, FakeWebSocket as unknown as typeof WebSocket);
+  const urls = [...calls.map((c) => c.url), FakeWebSocket.last!.url];
+  for (const u of urls) {
+    assert.equal(new URL(u).pathname.startsWith('/api/me/sessions'), true, u);
+  }
+});
+
+test('the token goes only to the origin that minted it', async () => {
+  const { d, calls } = deps('jwt-1', () => ({ status: 200, body: { sessions: [] } }), 'https://other.example');
+  await listMySessions(d);
+  await sendLine(d, session, 'ls');
+  for (const c of calls) assert.equal(new URL(c.url).origin, 'https://other.example');
+});
+
+test('no http or ws except a localhost dev server', async () => {
+  const plain = deps('jwt-1', () => ({ status: 200, body: { sessions: [] } }), 'http://rysh.example');
+  assert.equal((await listMySessions(plain.d)).state, 'error');
+  assert.equal((await sendLine(plain.d, session, 'ls')).ok, false);
+  await assert.rejects(attach(plain.d, session, { onOutput: () => {}, onFocus: () => {}, onClose: () => {} }, FakeWebSocket as unknown as typeof WebSocket));
+  assert.equal(plain.calls.length, 0);
+  const local = deps('jwt-1', () => ({ status: 200, body: { sessions: [] } }), 'http://localhost:8080');
+  assert.equal((await listMySessions(local.d)).state, 'ok');
+  await attach(local.d, session, { onOutput: () => {}, onFocus: () => {}, onClose: () => {} }, FakeWebSocket as unknown as typeof WebSocket);
+  assert.equal(FakeWebSocket.last!.url, 'ws://localhost:8080/api/me/sessions/sh-1/ws');
 });

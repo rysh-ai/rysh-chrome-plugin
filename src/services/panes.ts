@@ -23,10 +23,15 @@ export type SessionsResult =
   | { state: 'ok'; sessions: MySession[] }
   | { state: 'error'; message: string };
 
+/** The extension token and the origin that minted it (the sign-in hand-off); calls go to that origin only. */
+export interface UserToken {
+  token: string;
+  origin: string;
+}
+
 export interface PanesDeps {
-  serverURL: string;
-  /** The rysh.ai user JWT (sign-in hand-off), never the extension's API key. */
-  getUserToken: () => Promise<string | null>;
+  /** The rysh.ai extension token (sign-in hand-off), never the extension's API key. */
+  getUserToken: () => Promise<UserToken | null>;
   fetch: typeof fetch;
 }
 
