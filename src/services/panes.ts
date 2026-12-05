@@ -54,17 +54,21 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** The token's own origin when it is safe to call, else null (LOW-1: nothing goes anywhere else). */
-function originOf(t: UserToken | null): string | null {
-  if (!t) return null;
+/** origin itself when it is a bare https origin (http only for a localhost dev server), else null. */
+export function allowedOrigin(origin: string): string | null {
   let u: URL;
   try {
-    u = new URL(t.origin);
+    u = new URL(origin);
   } catch {
     return null;
   }
-  if (u.origin !== t.origin) return null;
+  if (u.origin !== origin) return null;
   if (u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) return u.origin;
   return null;
+}
+
+function originOf(t: UserToken | null): string | null {
+  return t ? allowedOrigin(t.origin) : null;
 }
 
 // MED-1: the extension token is taken only by /api/me/sessions routes (T2 1826/1837).

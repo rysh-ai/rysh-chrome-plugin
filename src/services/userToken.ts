@@ -7,7 +7,11 @@ import type { UserToken } from './panes';
 
 const KEY = 'rysh_user_jwt';
 
-type SessionArea = { get: (k: string) => Promise<Record<string, unknown>>; remove: (k: string) => Promise<void> };
+type SessionArea = {
+  get: (k: string) => Promise<Record<string, unknown>>;
+  set: (v: Record<string, unknown>) => Promise<void>;
+  remove: (k: string) => Promise<void>;
+};
 
 const area = (): SessionArea | null =>
   (globalThis as { chrome?: { storage?: { session?: SessionArea } } }).chrome?.storage?.session ?? null;
@@ -17,6 +21,11 @@ export async function getUserToken(): Promise<UserToken | null> {
   if (!s) return null;
   const v = (await s.get(KEY))[KEY] as Partial<UserToken> | undefined;
   return v && typeof v.token === 'string' && v.token !== '' && typeof v.origin === 'string' ? { token: v.token, origin: v.origin } : null;
+}
+
+/** Written only by the sign-in hand-off (signin.ts), with the origin of its own exchange (15758 N-1). */
+export async function setUserToken(t: UserToken): Promise<void> {
+  await area()?.set({ [KEY]: { token: t.token, origin: t.origin } });
 }
 
 export async function clearUserToken(): Promise<void> {

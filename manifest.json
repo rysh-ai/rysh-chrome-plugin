@@ -3,7 +3,7 @@
   "name": "Rysh AI",
   "version": "0.1.0",
   "description": "AI-powered chat assistant for your browser, powered by Rysh",
-  "permissions": ["storage", "activeTab", "scripting", "tabs", "sidePanel"],
+  "permissions": ["storage", "activeTab", "scripting", "tabs", "sidePanel", "identity"],
   "host_permissions": [
     "https://*.rysh.ai/*",
     "<all_urls>"

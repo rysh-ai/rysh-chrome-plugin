@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getUserToken } from '../services/userToken';
+import { getUserToken, setUserToken } from '../services/userToken';
+import { signIn } from '../services/signin';
+import { storage } from '../services/storage';
 import { attach, listMySessions, sendLine, type MySession, type PanesDeps, type SessionsResult } from '../services/panes';
 
 // CHROME a (root out/web-chrome-a-design.md): your live rysh sessions and one attached pane. Host output is shown
@@ -14,13 +16,51 @@ async function deps(): Promise<PanesDeps> {
   return { getUserToken, fetch: (...a) => fetch(...a) };
 }
 
+// The server the user chose in settings (the same one the rest of the extension talks to).
+async function serverOrigin(): Promise<string> {
+  const v = (await storage.get('server_url')) as string | null;
+  return v?.trim().replace(/\/$/, '') || __RYSH_DEFAULT_SERVER_URL__ || 'https://rysh.ai';
+}
+
+// CHROME a sign-in (T2 1826): the rysh.ai hand-off page in a Chrome sign-in window; the user allows there.
+function SignIn({ onDone }: { onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await signIn({
+      origin: await serverOrigin(),
+      redirectURL: chrome.identity.getRedirectURL(),
+      launchWebAuthFlow: (url) => chrome.identity.launchWebAuthFlow({ url, interactive: true }),
+      fetch: (...a) => fetch(...a),
+      randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+      sha256: async (data) => new Uint8Array(await crypto.subtle.digest('SHA-256', data)),
+      store: setUserToken,
+    });
+    setBusy(false);
+    if (r.ok) onDone();
+    else setError(r.error);
+  };
+  return (
+    <div className="p-4 flex flex-col gap-2">
+      <p className="text-[12px] text-muted">Sign in to rysh.ai to see your panes. The extension can see them for 15 minutes.</p>
+      <button type="button" className="rounded-[8px] bg-surface2 px-3 py-2 text-[12.5px] text-text hover:bg-surface self-start"
+        onClick={() => void go()} disabled={busy}>
+        {busy ? 'Signing in…' : 'Sign in to rysh.ai'}
+      </button>
+      {error && <p className="text-[12px] text-red-400">{error}</p>}
+    </div>
+  );
+}
+
 function SessionList({ onOpen }: { onOpen: (s: MySession) => void }) {
   const [res, setRes] = useState<SessionsResult | null>(null);
   const load = useCallback(async () => setRes(await listMySessions(await deps())), []);
   useEffect(() => { void load(); }, [load]);
 
   if (!res) return <p className="text-[12px] text-muted p-4">Loading your sessions…</p>;
-  if (res.state === 'signed_out') return <p className="text-[12px] text-muted p-4">Sign in to rysh.ai to see your panes.</p>;
+  if (res.state === 'signed_out') return <SignIn onDone={() => void load()} />;
   if (res.state === 'relay_off') return <p className="text-[12px] text-muted p-4">Session relay is off on this server.</p>;
   if (res.state === 'error') return <p className="text-[12px] text-red-400 p-4">{res.message}</p>;
   if (res.sessions.length === 0) {
