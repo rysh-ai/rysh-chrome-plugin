@@ -30,6 +30,8 @@ export interface UserToken {
 }
 
 export interface PanesDeps {
+  /** RED: the old code still calls this base and ignores the token's origin. */
+  serverURL?: string;
   /** The rysh.ai extension token (sign-in hand-off), never the extension's API key. */
   getUserToken: () => Promise<UserToken | null>;
   fetch: typeof fetch;
@@ -48,7 +50,7 @@ export const MAX_LINE_BYTES = 4096;
 // C0 (incl. CR, LF, tab, ESC), DEL and C1: typed into a terminal they can do more than the line says.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-const base = (d: PanesDeps) => d.serverURL.trim().replace(/\/+$/, '');
+const base = (d: PanesDeps) => (d.serverURL ?? '').trim().replace(/\/+$/, '');
 const sharePath = (s: MySession) =>
   `/api/workspaces/${encodeURIComponent(s.workspace_id)}/shares/${encodeURIComponent(s.share_id)}`;
 
@@ -59,7 +61,7 @@ const isSession = (v: unknown): v is MySession => {
 };
 
 export async function listMySessions(d: PanesDeps): Promise<SessionsResult> {
-  const jwt = await d.getUserToken();
+  const jwt = (await d.getUserToken())?.token;
   if (!jwt) return { state: 'signed_out' };
   let res: Response;
   try {
@@ -76,7 +78,7 @@ export async function listMySessions(d: PanesDeps): Promise<SessionsResult> {
 }
 
 export async function attach(d: PanesDeps, s: MySession, h: AttachHandlers, WS: typeof WebSocket): Promise<{ close: () => void }> {
-  const jwt = await d.getUserToken();
+  const jwt = (await d.getUserToken())?.token;
   if (!jwt) throw new Error('Sign in to see your panes.');
   const url = base(d).replace(/^http/, 'ws') + sharePath(s) + '/ws';
   const ws = new WS(url, [SHARE_V2, `rysh.bearer.${jwt}`]);
@@ -106,7 +108,7 @@ export function lineProblem(text: string): string {
 export async function sendLine(d: PanesDeps, s: MySession, text: string, paneID?: string): Promise<SendResult> {
   const problem = lineProblem(text);
   if (problem) return { ok: false, message: problem };
-  const jwt = await d.getUserToken();
+  const jwt = (await d.getUserToken())?.token;
   if (!jwt) return { ok: false, message: 'Sign in to type.' };
   const body: Record<string, string> = { command: 'submit_input', payload: text };
   if (paneID) body.target_pane_id = paneID;
