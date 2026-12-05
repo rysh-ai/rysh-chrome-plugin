@@ -43,6 +43,11 @@ test('store manifest check refuses every broad or extra field', () => {
     ['key', { ...ok, key: 'MIIB' }],
     ['update_url', { ...ok, update_url: 'https://evil.test/u.xml' }],
     ['externally connectable', { ...ok, externally_connectable: { matches: ['https://*.rysh.ai/*'] } }],
+    // ac7f9513 10604 PS-2: only the fields the store build needs; anything else is refused.
+    ['commands', { ...ok, commands: { open: { suggested_key: { default: 'Ctrl+Shift+Y' } } } }],
+    ['sandbox', { ...ok, sandbox: { pages: ['auth.html'] } }],
+    ['declarative net request', { ...ok, declarative_net_request: { rule_resources: [] } }],
+    ['manifest v2', { ...ok, manifest_version: 2 }],
   ];
   for (const [name, m] of cases) {
     assert.notDeepEqual(sm.checkStoreManifest(m, '0.2.31'), [], name);
