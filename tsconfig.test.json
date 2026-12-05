@@ -21,6 +21,7 @@
     "src/services/nats-client.ts",
     "src/services/ws-auth.ts",
     "src/services/debug-log.ts",
-    "src/services/panes.ts"
+    "src/services/panes.ts",
+    "src/services/signin.ts"
   ]
 }
