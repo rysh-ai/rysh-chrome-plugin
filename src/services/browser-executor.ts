@@ -4,6 +4,7 @@
 
 import { injectSelectorResolver } from './selector-resolver';
 import { debugLog } from './debug-log';
+import { STORE_BUILD } from './panes';
 
 export interface BrowserActionRequest {
   request_id: string;
@@ -30,6 +31,10 @@ export class BrowserActionExecutor {
    * Dispatch an action request to the appropriate handler.
    */
   async execute(req: BrowserActionRequest): Promise<BrowserActionResult> {
+    // CHROME b SB-1 Option A (T2 1880): the Web Store build has no host permission and runs no browser action.
+    if (STORE_BUILD) {
+      return { request_id: req.request_id, success: false, error: 'browser actions are not in the Web Store build' };
+    }
     debugLog(`browser-executor: ${req.action} ${JSON.stringify(req.params).slice(0, 100)}`);
     try {
       const handler = this.getHandler(req.action);

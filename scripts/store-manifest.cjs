@@ -5,12 +5,15 @@
 
 const PERMISSIONS = ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage', 'tabs'];
 
+// Fields the store manifest never has (SB-1 Option A): no site access beyond activeTab, nothing a site can load
+// or connect to, nothing injected on its own, and no self-hosting or pinned key.
+const FORBIDDEN = ['host_permissions', 'optional_host_permissions', 'optional_permissions', 'web_accessible_resources',
+  'content_scripts', 'externally_connectable', 'key', 'update_url'];
+
 function storeManifest(dev, version) {
   const m = JSON.parse(JSON.stringify(dev));
   m.version = version;
-  const https = (list) => (list || []).map((h) => (h === '<all_urls>' ? 'https://*/*' : h));
-  m.host_permissions = https(m.host_permissions);
-  for (const w of m.web_accessible_resources || []) w.matches = https(w.matches);
+  for (const f of FORBIDDEN) delete m[f];
   return m;
 }
 
@@ -18,6 +21,7 @@ function checkStoreManifest(m, version) {
   const miss = [];
   const got = [...(m.permissions || [])].sort();
   if (JSON.stringify(got) !== JSON.stringify(PERMISSIONS)) miss.push('permissions ' + JSON.stringify(got));
+  for (const f of FORBIDDEN) if (f in m) miss.push('field ' + f);
   if (m.version !== version) miss.push('version ' + m.version);
   return miss;
 }
