@@ -11,6 +11,10 @@ const PERMISSIONS = ['activeTab', 'identity', 'sidePanel', 'storage', 'tabs'];
 const FORBIDDEN = ['host_permissions', 'optional_host_permissions', 'optional_permissions', 'web_accessible_resources',
   'content_scripts', 'externally_connectable', 'key', 'update_url'];
 
+// The only fields a store manifest may have (ac7f9513 10604 PS-2); any other field is a miss.
+const ALLOWED = ['action', 'background', 'description', 'icons', 'manifest_version', 'name', 'permissions', 'side_panel',
+  'version'];
+
 function storeManifest(dev, version) {
   const m = JSON.parse(JSON.stringify(dev));
   m.version = version;
@@ -24,6 +28,8 @@ function checkStoreManifest(m, version) {
   const got = [...(m.permissions || [])].sort();
   if (JSON.stringify(got) !== JSON.stringify(PERMISSIONS)) miss.push('permissions ' + JSON.stringify(got));
   for (const f of FORBIDDEN) if (f in m) miss.push('field ' + f);
+  for (const f of Object.keys(m)) if (!FORBIDDEN.includes(f) && !ALLOWED.includes(f)) miss.push('field ' + f);
+  if (m.manifest_version !== 3) miss.push('manifest_version ' + m.manifest_version);
   if (m.version !== version) miss.push('version ' + m.version);
   return miss;
 }

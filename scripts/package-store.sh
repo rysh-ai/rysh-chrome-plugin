@@ -28,6 +28,12 @@ if [ "${PKS_UNDER_CREDLESS:-}" != 1 ]; then
 fi
 cd "$P" || exit 2
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "STOP: tracked files changed"; exit 2; }
+# PS-1 (ac7f9513 10604): vite --mode store reads .env, .env.local, .env.store, .env.store.local and copies public/,
+# so no untracked or ignored path may sit outside the install, build and output dirs (.env* included).
+X=$(git status --porcelain --ignored --untracked-files=all | cut -c4- | /usr/bin/grep -v -E '^(node_modules|dist|out|\.build-test)/' || true)
+n=$(printf '%s' "$X" | /usr/bin/grep -c . || true)
+echo "untracked or ignored paths outside node_modules/ dist/ out/ .build-test/: $n"
+[ "$n" = 0 ] || { printf '%s\n' "$X" | head -20; echo "STOP: remove them before a store build"; exit 2; }
 LOAD=$(sysctl -n vm.loadavg | awk '{print $2}')
 awk -v l="$LOAD" 'BEGIN{exit !(l<30)}' || { echo "STOP: load1 $LOAD not under 30"; exit 2; }
 mkdir -p out
