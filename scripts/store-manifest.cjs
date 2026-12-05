@@ -3,7 +3,8 @@
 // lists every way m breaks the store rules ([] = none). scripts/package-store.sh runs both on dist/manifest.json.
 'use strict';
 
-const PERMISSIONS = ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage', 'tabs'];
+// scripting is dev-only: the browser-pane executor is its one user and the store build leaves it out (T2 1883 LOW-S1).
+const PERMISSIONS = ['activeTab', 'identity', 'sidePanel', 'storage', 'tabs'];
 
 // Fields the store manifest never has (SB-1 Option A): no site access beyond activeTab, nothing a site can load
 // or connect to, nothing injected on its own, and no self-hosting or pinned key.
@@ -14,6 +15,7 @@ function storeManifest(dev, version) {
   const m = JSON.parse(JSON.stringify(dev));
   m.version = version;
   for (const f of FORBIDDEN) delete m[f];
+  m.permissions = (m.permissions || []).filter((p) => p !== 'scripting');
   return m;
 }
 

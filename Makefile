@@ -7,8 +7,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Internal paths ────────────────────────────────────────────────────────────
-ZIP_FILE       := rysh-chrome-plugin.zip
-TEST_ZIP_FILE  := rysh-chrome-plugin-test.zip
+ZIP_FILE       := rysh-chrome-plugin-dev-not-for-store.zip
+TEST_ZIP_FILE  := rysh-chrome-plugin-test-not-for-store.zip
 BUILD_DIR      := .build
 
 # ── Deployment target server URLs (baked into the build at build time) ───────
@@ -155,7 +155,7 @@ validate: build ## Build first, then validate the dist/ extension
 # ─────────────────────────────────────────────────────────────────────────────
 # Packaging
 # ─────────────────────────────────────────────────────────────────────────────
-pack: validate ## Build the submission ZIP from dist/ (runs build + validate first)
+pack: validate ## Dev zip of dist/, NOT a Web Store zip (dev manifest); the store zip is scripts/package-store.sh
 	@rm -f $(ZIP_FILE)
 	@cd dist && zip -r ../$(ZIP_FILE) .
 	@echo "✓ Packed → $(ZIP_FILE) ($$(du -h $(ZIP_FILE) | cut -f1))"

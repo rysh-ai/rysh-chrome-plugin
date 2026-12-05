@@ -8,8 +8,8 @@
 #  3. dist/manifest.json becomes scripts/store-manifest.cjs storeManifest(): version = <version>, and (T2 1880 SB-1
 #     Option A) no host_permissions, optional permissions, web_accessible_resources, content_scripts,
 #     externally_connectable, key or update_url: activeTab only, and the build's browser-pane executor answers no;
-#  4. checks (any miss exits 4, no zip kept): checkStoreManifest() = [] (exactly the 6 permissions storage,
-#     activeTab, scripting, tabs, sidePanel, identity; none of the fields above; the version); no *.map file and no
+#  4. checks (any miss exits 4, no zip kept): checkStoreManifest() = [] (exactly the 5 permissions storage,
+#     activeTab, tabs, sidePanel, identity (scripting is dev-only, T2 1883 LOW-S1); none of the fields above; the version); no *.map file and no
 #     sourceMappingURL in dist; no __RYSH_DEFAULT_SERVER_URL__ token left; no http://localhost or http://127.0.0.1;
 #  5. zip to out/rysh-chrome-store-<version>.zip, unzip -l re-checks no .map, sha256 + checks to
 #     out/rysh-chrome-store-<version>.txt (login-masked, login count 0).

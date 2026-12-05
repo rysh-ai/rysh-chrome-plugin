@@ -11,6 +11,7 @@ build/
 .build/
 # local test-deploy package (make deploy-test)
 rysh-chrome-plugin-test.zip
+*-not-for-store.zip
 
 # macOS
 .DS_Store
