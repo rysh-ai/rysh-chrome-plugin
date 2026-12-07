@@ -123,6 +123,7 @@ export async function attach(d: PanesDeps, s: MySession, h: AttachHandlers, WS: 
     if (!f || typeof f !== 'object') return;
     if (f.type === 'output' && typeof f.data === 'string') h.onOutput(f.data);
     else if (f.type === 'focus' && typeof f.pane_id === 'string' && f.pane_id) h.onFocus(f.pane_id);
+    else if ((f.type === 'approval_request' || f.type === 'approval_resolved') && h.onApproval) h.onApproval(f);
   };
   ws.onclose = () => h.onClose();
   return { close: () => ws.close() };
