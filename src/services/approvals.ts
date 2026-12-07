@@ -4,9 +4,9 @@
 // - An attached session's pending tool approvals arrive as share socket frames, the owner's own socket only:
 //   approval_request {pane_id, request_id, approval_type, description} and approval_resolved {pane_id, request_id}.
 // - They are shown as plain text: ANSI sequences and control characters stripped, at most MAX_TEXT characters.
-// - Only a click answers one, through the one write route the extension token has: POST /api/me/sessions/:id/api,
-//   {kind:'ws', action:'approval_response', data:{pane_id, request_id, decision}}, decision yes (Allow once) or no
-//   (Deny). Never yes_always, a reason or a choice. The token goes only to the origin that minted it.
+// - Only a click answers one, through the one write route the extension token has (amendment A2):
+//   POST /api/me/sessions/:id/approval, {pane_id, request_id, decision}, decision yes (Allow once) or no (Deny).
+//   Never yes_always, a reason or a choice. The token goes only to the origin that minted it.
 import { allowedOrigin, type MySession, type PanesDeps } from './panes';
 
 export const MAX_OPEN = 50;
@@ -71,10 +71,10 @@ export async function answerApproval(d: PanesDeps, s: MySession, a: PendingAppro
   if (!origin) return { ok: false, message: 'The sign-in is for an address this extension does not call. Sign in again.' };
   let res: Response;
   try {
-    res = await d.fetch(`${origin}/api/me/sessions/${encodeURIComponent(s.share_id)}/api`, {
+    res = await d.fetch(`${origin}/api/me/sessions/${encodeURIComponent(s.share_id)}/approval`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'ws', action: 'approval_response', data: { pane_id: a.pane_id, request_id: a.request_id, decision } }),
+      body: JSON.stringify({ pane_id: a.pane_id, request_id: a.request_id, decision }),
     });
   } catch {
     return { ok: false, message: 'rysh.ai could not be reached.' };
