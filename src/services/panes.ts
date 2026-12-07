@@ -41,6 +41,8 @@ export interface AttachHandlers {
   onOutput: (data: string) => void;
   onFocus: (paneID: string) => void;
   onClose: () => void;
+  /** CHROME b: approval_request / approval_resolved frames (the owner's own socket only). */
+  onApproval?: (frame: unknown) => void;
 }
 
 export type SendResult = { ok: true } | { ok: false; message: string };
