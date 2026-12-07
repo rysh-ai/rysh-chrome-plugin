@@ -1,9 +1,9 @@
 // CHROME b approvals (root out/web-chrome-b-design.md section 2 + amendment A1; T2 ledger 1872 RW2-3): an attached
 // session's pending tool approvals arrive as share socket frames (approval_request / approval_resolved, the owner
 // only). The extension shows them as plain text and, only on a click, answers one with Allow once (yes) or Deny (no)
-// through the one write route the extension token gets: POST /api/me/sessions/:id/api with kind ws, action
-// approval_response. Never yes_always, a reason or a choice; nothing is sent on load; the token goes only to its
-// own origin.
+// through the one write route the extension token gets: POST /api/me/sessions/:id/approval with {pane_id,
+// request_id, decision} (amendment A2: /api stays gone from rysh.ai, WEB-FULL a R2). Never yes_always, a reason or
+// a choice; nothing is sent on load; the token goes only to its own origin.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { attach, type MySession, type PanesDeps } from '../src/services/panes';
@@ -84,23 +84,23 @@ test('attach passes approval frames to onApproval and nothing is sent on load', 
   assert.equal(calls.length, 0);
 });
 
-test('Allow once sends exactly the approval_response to the relay route, token to its own origin only', async () => {
+test('Allow once sends exactly the answer to the approval route, token to its own origin only', async () => {
   const { d, calls } = deps('jwt-1');
   const r = await answerApproval(d, session, { pane_id: 'p1', request_id: 'r1', kind: 'tool', text: 'Run' }, 'yes');
   assert.deepEqual(r, { ok: true });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://rysh.example/api/me/sessions/sh-1/api');
+  assert.equal(calls[0].url, 'https://rysh.example/api/me/sessions/sh-1/approval');
   assert.equal(calls[0].init?.method, 'POST');
   const h = new Headers(calls[0].init?.headers);
   assert.equal(h.get('Authorization'), 'Bearer jwt-1');
   assert.equal(h.get('X-API-Key'), null);
-  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { kind: 'ws', action: 'approval_response', data: { pane_id: 'p1', request_id: 'r1', decision: 'yes' } });
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { pane_id: 'p1', request_id: 'r1', decision: 'yes' });
 });
 
 test('Deny sends no; any other decision is refused with no call', async () => {
   const { d, calls } = deps('jwt-1');
   assert.deepEqual(await answerApproval(d, session, { pane_id: 'p1', request_id: 'r1', kind: 'tool', text: '' }, 'no'), { ok: true });
-  assert.equal(JSON.parse(String(calls[0].init?.body)).data.decision, 'no');
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { pane_id: 'p1', request_id: 'r1', decision: 'no' });
   for (const bad of ['yes_always', 'no_with_explanation', 'choice_selected', '', 'YES']) {
     const r = await answerApproval(d, session, { pane_id: 'p1', request_id: 'r1', kind: 'tool', text: '' }, bad as 'yes');
     assert.equal(r.ok, false, bad);
