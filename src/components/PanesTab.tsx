@@ -3,6 +3,7 @@ import { getUserToken, setUserToken } from '../services/userToken';
 import { signIn } from '../services/signin';
 import { storage } from '../services/storage';
 import { attach, listMySessions, sendLine, type MySession, type PanesDeps, type SessionsResult } from '../services/panes';
+import { answerApproval, ApprovalStore, type Decision, type PendingApproval } from '../services/approvals';
 
 // CHROME a (root out/web-chrome-a-design.md): your live rysh sessions and one attached pane. Host output is shown
 // as plain text (ANSI stripped, never as HTML): it comes from a terminal, not from this extension.
@@ -80,6 +81,36 @@ function SessionList({ onOpen }: { onOpen: (s: MySession) => void }) {
   );
 }
 
+// CHROME b (root out/web-chrome-b-design.md A1): the attached session's pending approvals, plain text, answered only
+// by a click (Allow once or Deny; never "always" from here).
+function Approvals({ session, items, onDone }: { session: MySession; items: PendingApproval[]; onDone: (id: string) => void }) {
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+  if (items.length === 0) return null;
+  const answer = async (a: PendingApproval, d: Decision) => {
+    setBusy(a.request_id);
+    const r = await answerApproval(await deps(), session, a, d);
+    setBusy('');
+    if (r.ok || r.gone) onDone(a.request_id);
+    setNote(r.ok ? '' : r.message);
+  };
+  return (
+    <div className="flex flex-col gap-1 p-2 border-b border-border">
+      {items.map((a) => (
+        <div key={a.request_id} className="rounded-[8px] bg-surface2 px-3 py-2">
+          <span className="block text-[10.5px] text-dim">Approval{a.kind ? ` · ${a.kind}` : ''} · pane {a.pane_id}</span>
+          <span className="block text-[12px] text-text whitespace-pre-wrap break-words">{a.text}</span>
+          <div className="flex gap-3 mt-1">
+            <button type="button" className="text-[12px] text-primary-light" disabled={busy !== ''} onClick={() => void answer(a, 'yes')}>Allow once</button>
+            <button type="button" className="text-[12px] text-red-400" disabled={busy !== ''} onClick={() => void answer(a, 'no')}>Deny</button>
+          </div>
+        </div>
+      ))}
+      {note && <p className="text-[11px] text-red-400">{note}</p>}
+    </div>
+  );
+}
+
 function AttachView({ session, onBack }: { session: MySession; onBack: () => void }) {
   const [output, setOutput] = useState('');
   const [focus, setFocus] = useState('');
@@ -87,6 +118,8 @@ function AttachView({ session, onBack }: { session: MySession; onBack: () => voi
   const [line, setLine] = useState('');
   const [note, setNote] = useState('');
   const outRef = useRef<HTMLPreElement>(null);
+  const store = useRef(new ApprovalStore());
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
 
   useEffect(() => {
     let handle: { close: () => void } | null = null;
@@ -97,6 +130,7 @@ function AttachView({ session, onBack }: { session: MySession; onBack: () => voi
           onOutput: (d) => setOutput((o) => (o + plain(d)).slice(-MAX_OUTPUT)),
           onFocus: setFocus,
           onClose: () => setClosed(true),
+          onApproval: (f) => { if (store.current.apply(f)) setApprovals(store.current.open()); },
         }, WebSocket);
         if (live) handle = h; else h.close();
       } catch (e) {
@@ -120,6 +154,8 @@ function AttachView({ session, onBack }: { session: MySession; onBack: () => voi
         <span className="text-[12px] text-text truncate">{session.alias || session.session_name}</span>
         <span className="text-[10.5px] text-dim ml-auto">{closed ? 'ended' : focus ? `pane ${focus}` : 'waiting for output'}</span>
       </div>
+      <Approvals session={session} items={approvals}
+        onDone={(id) => { store.current.drop(id); setApprovals(store.current.open()); }} />
       <pre ref={outRef} className="pane-output flex-1 overflow-auto whitespace-pre-wrap">{output}</pre>
       {note && <p className="text-[11px] text-red-400 px-3 py-1">{note}</p>}
       <form className="flex gap-2 p-2 border-t border-border" onSubmit={(e) => { e.preventDefault(); void send(); }}>
