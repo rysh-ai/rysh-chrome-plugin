@@ -10,7 +10,7 @@
 #     externally_connectable, key or update_url: activeTab only, and the build's browser-pane executor answers no;
 #  4. checks (any miss exits 4, no zip kept): checkStoreManifest() = [] (exactly the 5 permissions storage,
 #     activeTab, tabs, sidePanel, identity (scripting is dev-only, T2 1883 LOW-S1); none of the fields above; the version); no *.map file and no
-#     sourceMappingURL in dist; no __RYSH_DEFAULT_SERVER_URL__ token left; no http://localhost or http://127.0.0.1;
+#     sourceMappingURL in dist; no __RYSH_DEFAULT_SERVER_URL__ token left; no http://localhost or http://127.0.0.1; no eval( or new Function( (CWS-RYSH 5770566f: no remote code);
 #  5. zip to out/rysh-chrome-store-<version>.zip, unzip -l re-checks no .map, sha256 + checks to
 #     out/rysh-chrome-store-<version>.txt (login-masked, login count 0).
 set -uo pipefail
@@ -59,7 +59,7 @@ JS
 mrc=$?
 ok=yes; [ "$mrc" = 0 ] || ok=no
 n=$(find dist -name '*.map' | wc -l | tr -d ' '); [ "$n" = 0 ] || { echo "MISS: $n .map files" >> "$REC"; ok=no; }
-for s in sourceMappingURL __RYSH_DEFAULT_SERVER_URL__ http://localhost http://127.0.0.1; do
+for s in sourceMappingURL __RYSH_DEFAULT_SERVER_URL__ http://localhost http://127.0.0.1 "eval(" "new Function("; do
   n=$(/usr/bin/grep -r -l -F "$s" dist | wc -l | tr -d ' '); [ "$n" = 0 ] || { echo "MISS: $s in $n dist files" >> "$REC"; ok=no; }
 done
 if [ "$ok" = yes ]; then
