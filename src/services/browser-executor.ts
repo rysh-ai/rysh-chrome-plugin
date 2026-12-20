@@ -26,6 +26,29 @@ function isProtectedUrl(url: string): boolean {
   return PROTECTED_PREFIXES.some(prefix => url.startsWith(prefix));
 }
 
+declare const __RYSH_STORE_BUILD__: boolean | undefined;
+
+// CWS-RYSH (claims 5770566f): the page eval exists only in dev builds. In the Web Store build the define makes this
+// null at build time, so the bundle carries no eval of a server string (no remote code; package-store.sh checks it).
+const pageEval: ((code: string) => any) | null =
+  typeof __RYSH_STORE_BUILD__ !== 'undefined' && __RYSH_STORE_BUILD__ === true
+    ? null
+    : (code: string) => {
+        try {
+          // eslint-disable-next-line no-eval
+          const result = eval(code);
+          // Attempt to serialize; fall back to string representation
+          try {
+            JSON.stringify(result);
+            return { result };
+          } catch {
+            return { result: String(result) };
+          }
+        } catch (e: any) {
+          return { error: e.message || String(e) };
+        }
+      };
+
 export class BrowserActionExecutor {
   /**
    * Dispatch an action request to the appropriate handler.
@@ -533,26 +556,13 @@ export class BrowserActionExecutor {
   // ── JavaScript Execution ──────────────────────────────────────────────────
 
   private async executeJs(params: { code: string }): Promise<any> {
+    if (!pageEval) return { error: 'execute_js is not in the Web Store build' };
     if (!params.code) return { error: 'Missing required parameter: code' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id! },
       world: 'MAIN',
-      func: (code: string) => {
-        try {
-          // eslint-disable-next-line no-eval
-          const result = eval(code);
-          // Attempt to serialize; fall back to string representation
-          try {
-            JSON.stringify(result);
-            return { result };
-          } catch {
-            return { result: String(result) };
-          }
-        } catch (e: any) {
-          return { error: e.message || String(e) };
-        }
-      },
+      func: pageEval,
       args: [params.code],
     });
     return results[0]?.result;
