@@ -40,3 +40,8 @@ test('the store build is vite build --mode store, which sets __RYSH_STORE_BUILD_
   const vite = readFileSync('vite.config.ts', 'utf8');
   assert.match(vite, /__RYSH_STORE_BUILD__:\s*JSON\.stringify\(mode === 'store'\)/);
 });
+
+test('store build: a message of a share partner takes no page address, title or text along', () => {
+  const src = readFileSync('src/services/api.ts', 'utf8');
+  assert.match(src, /if \(!token \|\| STORE_BUILD\) \{[\s\S]{0,300}\{ request_id: crypto\.randomUUID\(\), prompt \},\s*\);\s*return;/);
+});
