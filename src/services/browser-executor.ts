@@ -188,29 +188,47 @@ export class BrowserActionExecutor {
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id! },
       world: 'MAIN',
-      func: (selector: string, text: string, clear: boolean) => {
+      func: async (selector: string, text: string, clear: boolean) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
-        const el = resolve(selector) as HTMLInputElement | HTMLTextAreaElement;
+        const el = resolve(selector) as HTMLElement | null;
         if (!el) return { error: `Element not found: ${selector}` };
-        el.focus();
-        if (clear) {
-          el.value = '';
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+        const tag = el.tagName.toLowerCase();
+
+        if (tag === 'input' || tag === 'textarea') {
+          const field = el as HTMLInputElement | HTMLTextAreaElement;
+          field.focus();
+          if (clear) {
+            field.value = '';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          // The native setter, for React; it must be the one of this element's own type, another one throws.
+          const proto = tag === 'textarea' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, clear ? text : field.value + text);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+          return { typed: text, selector, value: field.value };
         }
-        // Use native setter for React compatibility
-        const nativeSetter =
-          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set ||
-          Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
-        const newValue = clear ? text : el.value + text;
-        if (nativeSetter) {
-          nativeSetter.call(el, newValue);
-        } else {
-          el.value = newValue;
+
+        if (el.isContentEditable) {
+          let box = el; // the element that takes the focus: the outermost editable one
+          while (box.parentElement?.isContentEditable) box = box.parentElement;
+          box.focus();
+          const selection = window.getSelection()!;
+          selection.selectAllChildren(el);
+          if (!clear) selection.collapseToEnd();
+          // execCommand sends the events of real typing, which page editors listen to. Its answer is no proof: an editor
+          // may take the text over and draw it a moment later, so look at the box.
+          if (text) document.execCommand('insertText', false, text);
+          else if (clear) document.execCommand('delete');
+          await new Promise((r) => setTimeout(r, 50));
+          const value = box.innerText;
+          const bare = (t: string) => t.replace(/\s+/g, '');
+          if (!bare(value).includes(bare(text))) return { error: `The editable box did not take the text: ${selector}`, value };
+          return { typed: text, selector, value };
         }
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        return { typed: text, selector, value: el.value };
+
+        return { error: `Not a text field: ${selector} is <${tag}>${tag === 'select' ? '; use the select action' : ''}` };
       },
       args: [params.selector, params.text ?? '', params.clear ?? true],
     });
@@ -228,12 +246,15 @@ export class BrowserActionExecutor {
         if (!resolve) return { error: 'Selector resolver not injected' };
         const el = resolve(selector) as HTMLSelectElement;
         if (!el) return { error: `Element not found: ${selector}` };
+        const tag = el.tagName.toLowerCase();
+        if (tag !== 'select') return { error: `Not a drop-down: ${selector} is <${tag}>` };
         const options = Array.from(el.options);
-        const target = value
+        const target = value || text === null // value '' alone = the empty choice
           ? options.find(o => o.value === value)
           : options.find(o => (o.textContent || '').trim() === text);
         if (!target) return { error: `Option not found: ${value || text}` };
         el.value = target.value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
         return { selected: target.value, text: (target.textContent || '').trim() };
       },
@@ -483,7 +504,7 @@ export class BrowserActionExecutor {
       func: (selector: string) => {
         const el = document.querySelector(selector) as HTMLInputElement;
         if (!el) return { error: `Element not found: ${selector}` };
-        return { value: el.value, type: el.type, tag: el.tagName.toLowerCase() };
+        return { value: el.isContentEditable ? el.innerText : el.value, type: el.type, tag: el.tagName.toLowerCase() };
       },
       args: [params.selector],
     });
