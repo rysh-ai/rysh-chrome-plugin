@@ -13,7 +13,8 @@
     "outDir": ".build-test",
     "rootDir": ".",
     "types": [
-      "node"
+      "node",
+      "chrome"
     ]
   },
   "include": [
@@ -22,6 +23,7 @@
     "src/services/ws-auth.ts",
     "src/services/debug-log.ts",
     "src/services/panes.ts",
-    "src/services/signin.ts"
+    "src/services/signin.ts",
+    "src/services/browser-executor.ts"
   ]
 }
