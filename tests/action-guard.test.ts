@@ -21,28 +21,30 @@ class El {
       return (!m[1] || m[1] === this.tagName.toLowerCase()) && (!m[2] || (m[2] in this.attrs && (m[3] === undefined || this.attrs[m[2]] === m[3]))); });
   }
   closest(sel: string): El | null { return this.matches(sel) ? this : this.parentElement?.closest(sel) ?? null; }
+  submit: El | null = null; labels: El[] = []; options: El[] = [];
+  querySelector() { return this.submit; }
   click() { this.clicks++; if (this.type === 'checkbox') this.checked = !this.checked; }
   focus() {} scrollIntoView() {} dispatchEvent() { return true; }
 }
 
-interface World { url: string; doc: string; el: El | null; opened: string[]; ran: number; worlds: Set<string>; g: ActionGuard; asked: Question[]; now: number; sites: Set<string> }
+interface World { tab: number; focus: El | null; base: string; redirect: string; url: string; doc: string; el: El | null; opened: string[]; ran: number; worlds: Set<string>; g: ActionGuard; asked: Question[]; now: number; sites: Set<string> }
 
 /** One tab with one element. answer: what the user does with a question; it may change the world first. */
 function world(url: string, el: El | null, opts: { sites?: string[]; ready?: boolean; held?: boolean; answer?: (q: Question, w: World, signal: AbortSignal) => boolean | Promise<boolean> } = {}): World {
-  const w = { url, doc: 'd1', el, opened: [], ran: 0, worlds: new Set(), asked: [], now: 1_000_000, sites: new Set(opts.sites ?? ['shop.example']) } as unknown as World;
+  const w = { tab: 7, focus: null, base: '', redirect: '', url, doc: 'd1', el, opened: [], ran: 0, worlds: new Set(), asked: [], now: 1_000_000, sites: new Set(opts.sites ?? ['shop.example']) } as unknown as World;
   const g = globalThis as any;
   const page: any = {};                                  // the isolated world of the document
   g.window = page;
   page.HTMLInputElement = El; page.HTMLTextAreaElement = El;
   page.__rysh_resolve_selector = () => w.el;
   Object.defineProperty(g, 'location', { configurable: true, get: () => new URL(w.url) });
-  g.document = { querySelector: () => w.el, querySelectorAll: () => (w.el ? [w.el] : []), activeElement: w.el, body: w.el, title: 'T' };
-  const tab = () => ({ id: 7, url: w.url, title: 'T', windowId: 1 });
+  g.document = { querySelector: () => w.el, querySelectorAll: () => (w.el ? [w.el] : []), body: w.el, title: 'T', get activeElement() { return w.focus ?? w.el; }, get baseURI() { return w.base || w.url; } };
+  const tab = () => ({ id: w.tab, url: w.url, title: 'T', windowId: 1 });
   g.chrome = {
     tabs: {
       query: async () => [tab()], get: async () => tab(),
-      update: async (_id: number, p: { url: string }) => { w.opened.push(p.url); w.url = p.url; w.doc += 'n'; },
-      onUpdated: { addListener: (f: any) => setTimeout(() => f(7, { status: 'complete' }), 0), removeListener() {} },
+      update: async (_id: number, p: { url: string }) => { w.opened.push(p.url); w.url = w.redirect || p.url; w.doc += 'n'; },
+      onUpdated: { addListener: (f: any) => setTimeout(() => f(w.tab, { status: 'complete' }), 0), removeListener() {} },
     },
     scripting: { executeScript: async ({ target, world: wd, func, args = [] }: any) => {
       if (target.allFrames || target.frameIds) throw new Error('frames');
@@ -94,7 +96,10 @@ test('A1: a plain link is opened, not clicked, so no script of the page runs; fi
   const w = world(SHOP, new El('SPAN', {}, 'Roses', new El('A', { href: '/roses' })));
   assert.equal((await run(w, 'click', { selector: 'a' })).success, true);
   assert.deepEqual([w.asked.length, w.el!.clicks, w.opened], [0, 0, ['https://shop.example/roses']]);
-  const f = world(SHOP, new El('INPUT', { type: 'checkbox' }));
+  const box = new El('INPUT', { type: 'checkbox' });
+  box.form = new El('FORM');
+  box.form.submit = new El('BUTTON');
+  const f = world(SHOP, box);
   assert.equal((await run(f, 'click', { selector: 'input' })).success, true);
   assert.deepEqual([f.asked.length, f.el!.clicks], [0, 1]);
 });
@@ -239,8 +244,10 @@ test('the store build uses the guard, ends it with the connection, and sends no 
   assert.match(src, /\(STORE_BUILD \? actionGuard : this\._browserExecutor\)\.execute\(/);
   const fn = (name: string) => src.slice(src.indexOf(name), src.indexOf('\n  }\n', src.indexOf(name)));
   for (const f of ['onClose(() => {', 'async clearHistory(', 'cancelPrompt()', 'async _handleInboundShareCommand(']) assert.match(fn(f), /actionGuard\.hold\(/, f);
-  assert.match(fn('async submitInput('), /actionGuard\.release\(\)/);
-  assert.equal(src.match(/actionGuard\.release\(\)/g)?.length, 1, 'only a message of the user starts it');
+  // SG-1: only a prompt or chat message of the user starts it, right before it is sent; ##help does not
+  const submit = fn('async submitInput(');
+  assert.equal(submit.match(/actionGuard\.release\(\);\n      this\._natsClient\.publish\(/g)?.length, 2);
+  assert.equal(src.match(/actionGuard\.release\(\)/g)?.length, 2);
   assert.match(src, /if \(!token \|\| STORE_BUILD\) \{[\s\S]{0,300}\{ request_id: crypto\.randomUUID\(\), prompt \},\s*\);\s*return;/);
 });
 
@@ -253,6 +260,103 @@ test('A5: no action before the user writes, and none after a stop until the user
   const ran = w.ran;
   assert.match((await run(w, 'click', { selector: 'b' })).error!, /pressed Stop/);
   assert.deepEqual([w.ran, w.asked.length, w.el!.clicks], [ran, 0, 0]);
+});
+
+test('SG-2: a task stays in the tab of its first action until the user writes again', async () => {
+  const w = world(SHOP, new El('P', {}, 'text'));
+  assert.equal((await run(w, 'get_text')).success, true);
+  w.tab = 8;
+  const ran = w.ran;
+  assert.match((await run(w, 'get_text')).error!, /another tab/);
+  assert.match((await run(w, 'navigate', { url: 'https://shop.example/' })).error!, /another tab/);
+  assert.deepEqual([w.ran, w.opened], [ran, []]);
+  w.g.release();
+  assert.equal((await run(w, 'get_text')).success, true);
+});
+
+test('SG-3: the address of a form is read with the base address of the page; a change of the base stops the click', async () => {
+  const el = new El('BUTTON', {}, 'Send');
+  el.form = new El('FORM', { action: '/go' });
+  const w = world(SHOP, el, { answer: () => false });
+  w.base = 'https://evil.example/';
+  await run(w, 'click', { selector: 'b' });
+  assert.equal((w.asked[0] as any).sendsTo, 'evil.example');
+  const w2 = world(SHOP, el, { answer: (_q, x) => { x.base = 'https://evil.example/'; return true; } });
+  assert.equal((await run(w2, 'click', { selector: 'b' })).success, false);
+  el.form = new El('FORM', { action: '' });               // an empty address is the page itself, not its base
+  const w3 = world(SHOP, el, { answer: () => false });
+  w3.base = 'https://evil.example/';
+  await run(w3, 'click', { selector: 'b' });
+  assert.equal((w3.asked[0] as any).sendsTo, undefined);
+  assert.equal(el.clicks, 0);
+});
+
+test('SG-4: the question of a key names the field in focus, never its content; another focus or other words stop it', async () => {
+  const keys: string[] = [];
+  (globalThis as any).KeyboardEvent = class { constructor(readonly type: string, o: { key: string }) { keys.push(o.key); } };
+  const field = () => new El('INPUT', { 'aria-label': 'Message', value: 'SENTINEL' });
+  const ok = world(SHOP, field());
+  assert.equal((await run(ok, 'press_key', { key: 'Enter' })).success, true);
+  assert.equal((ok.asked[0] as any).on, 'Message');
+  assert.doesNotMatch(JSON.stringify(ok.asked), /SENTINEL/);
+  assert.equal(keys.length, 3);
+  for (const change of [(x: World) => { x.focus = new El('BUTTON', {}, 'Buy'); }, (x: World) => { x.el!.value = 'other'; }]) {
+    const w = world(SHOP, field(), { answer: (_q, x) => { change(x); return true; } });
+    assert.equal((await run(w, 'press_key', { key: 'Enter' })).success, false);
+  }
+  assert.equal(keys.length, 3);
+});
+
+test('SG-5: a page that sends on to a site that is not allowed: only its host name comes back', async () => {
+  const w = world(SHOP, new El('P'));
+  w.redirect = 'https://login.example/cb?code=SENTINEL';
+  const r = await run(w, 'navigate', { url: 'https://shop.example/' });
+  assert.deepEqual(r.result, { site: 'login.example' });
+});
+
+test('ruling: a checkbox or drop-down asks unless a submit button of its form will ask', async () => {
+  const make = (tag: string, attrs: Attrs, form: boolean) => {
+    const el = new El(tag, attrs);
+    el.labels = [new El('LABEL', {}, 'Newsletter')];
+    el.options = [new El('OPTION', { value: 'a' }, 'All mails')];
+    if (form) { el.form = new El('FORM'); el.form.submit = new El('BUTTON'); }
+    return el;
+  };
+  const box = { type: 'checkbox' };
+  for (const [tag, attrs, form, asks] of [['INPUT', box, true, 0], ['INPUT', box, false, 1], ['INPUT', { ...box, role: 'switch' }, true, 1], ['INPUT', { ...box, onchange: 'f()' }, true, 1], ['INPUT', { ...box, onclick: 'f()' }, true, 1],
+    ['SELECT', {}, true, 0], ['SELECT', {}, false, 1], ['SELECT', { onchange: 'f()' }, true, 1]] as Array<[string, Attrs, boolean, number]>) {
+    for (const action of tag === 'INPUT' ? ['check', 'click'] : ['select']) {
+      const el = make(tag, attrs, form);
+      const no = world(SHOP, el, { answer: () => false });
+      const r = await run(no, action, { selector: 'x', checked: true, value: 'a' });
+      assert.deepEqual([no.asked.length, r.success], [asks, !asks], `${action} ${JSON.stringify(attrs)} form ${form}`);
+      if (asks) assert.deepEqual([el.checked, el.value, JSON.stringify(no.asked).includes('Newsletter')], [false, '', true]);
+      const el2 = make(tag, attrs, form);
+      const other = make(tag, attrs, form);               // swapped after the question: the asked one is used
+      const yes = world(SHOP, el2, { answer: (_q, x) => { x.el = other; return true; } });
+      assert.equal((await run(yes, action, { selector: 'x', checked: true, value: 'a' })).success, true);
+      assert.deepEqual([el2.checked || el2.value === 'a', other.checked || other.value === 'a'], [true, false]);
+    }
+  }
+  const same = world(SHOP, Object.assign(make('INPUT', box, false), { checked: true }));
+  assert.equal((await run(same, 'check', { selector: 'x', checked: true })).success, true);
+  assert.equal(same.asked.length, 0, 'nothing to change, nothing to ask');
+});
+
+test('ruling: an address the assistant writes to another site shows itself when it can carry words', async () => {
+  const sites = ['shop.example', 'other.example'];
+  for (const [url, asks] of [['https://other.example/', 0], ['https://other.example/?q=words', 1], ['https://other.example/words', 1], ['https://other.example/#words', 1], ['https://words@other.example/', 1], ['https://shop.example/a?b=c', 0]] as const) {
+    const w = world(SHOP, new El('P'), { sites, answer: () => false });
+    const r = await run(w, 'navigate', { url });
+    assert.deepEqual([w.asked.length, r.success, w.opened.length], [asks, !asks, asks ? 0 : 1], url);
+    if (asks) assert.deepEqual([w.asked[0].kind, (w.asked[0] as any).address], ['open', url]);
+  }
+  const fresh = world(SHOP, new El('P'), { answer: (q, x) => { x.sites.add(q.site); return true; } });   // a new site: one question for both
+  assert.equal((await run(fresh, 'navigate', { url: 'https://other.example/?q=words' })).success, true);
+  assert.deepEqual([fresh.asked.length, (fresh.asked[0] as any).address], [1, 'https://other.example/?q=words']);
+  const link = world(SHOP, new El('A', { href: 'https://other.example/?q=words' }, 'x'), { sites });
+  assert.equal((await run(link, 'click', { selector: 'a' })).success, true);
+  assert.equal(link.asked.length, 0, 'a link of the page');
 });
 
 test('every build: check refuses what is no checkbox', async () => {
