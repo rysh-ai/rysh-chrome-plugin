@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Rysh AI",
   "version": "0.1.0",
-  "description": "AI-powered chat assistant for your browser, powered by Rysh",
+  "description": "Chat with rysh in Chrome's side panel, let it use pages on sites you allow, and follow and answer your rysh panes.",
   "permissions": ["storage", "activeTab", "scripting", "tabs", "sidePanel", "identity"],
   "host_permissions": [
     "https://*.rysh.ai/*",

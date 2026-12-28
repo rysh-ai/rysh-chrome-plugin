@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { apiService } from '../services/api';
+import { STORE_BUILD } from '../services/panes';
 import { useKeyboard } from '../hooks/useKeyboard';
 import Header from './Header';
 import PaneOutput from './PaneOutput';
@@ -162,7 +163,7 @@ export default function ChatScreen() {
       )}
       <StepQuestion />
       <DataUse />
-      <DebugOverlay />
+      {!STORE_BUILD && <DebugOverlay />}
     </div>
   );
 }

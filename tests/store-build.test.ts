@@ -45,3 +45,11 @@ test('store build: a message of a share partner takes no page address, title or 
   const src = readFileSync('src/services/api.ts', 'utf8');
   assert.match(src, /if \(!token \|\| STORE_BUILD\) \{[\s\S]{0,300}\{ request_id: crypto\.randomUUID\(\), prompt \},\s*\);\s*return;/);
 });
+
+test('store build: no debug bar and no debug lines; the summary the store shows is the one records wrote', () => {
+  assert.match(readFileSync('src/components/ChatScreen.tsx', 'utf8'), /\{!STORE_BUILD && <DebugOverlay \/>\}/);
+  assert.match(readFileSync('src/services/debug-log.ts', 'utf8'), /export function debugLog\(msg: string\) \{\n  if \(STORE_BUILD\) return;/);
+  const { description } = JSON.parse(readFileSync('manifest.json', 'utf8'));
+  assert.equal(description, "Chat with rysh in Chrome's side panel, let it use pages on sites you allow, and follow and answer your rysh panes.");
+  assert.ok(description.length <= 132);
+});
