@@ -5,6 +5,7 @@ import { apiService }  from '../services/api';
 import { storage }     from '../services/storage';
 import ModeIndicator from './ModeIndicator';
 import AllowedSites from './AllowedSites';
+import { needsYes } from './DataUse';
 
 /** Copies text to clipboard with a fallback for restricted contexts. */
 async function copyToClipboard(text: string) {
@@ -164,6 +165,7 @@ export default function Header() {
 
   async function handlePageContext() {
     setMenuOpen(false);
+    if (needsYes()) return;
     try {
       const res = await chrome.runtime.sendMessage({ type: 'GET_PAGE_CONTEXT' });
       const ctx = (res as { context?: { title?: string; url?: string; description?: string; selected?: string } })?.context;

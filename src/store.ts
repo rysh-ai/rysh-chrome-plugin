@@ -98,6 +98,10 @@ interface Store {
   stepQuestion: { q: Question; answer: (yes: boolean) => void } | null;
   setStepQuestion: (v: { q: Question; answer: (yes: boolean) => void } | null) => void;
   setBrowserAction: (action: string | null) => void;
+  /** The user's yes to what the extension sends (components/DataUse.tsx); null until it is read. */
+  dataAgreed: boolean | null;
+  dataUseOpen: boolean;
+  setDataUseOpen: (v: boolean) => void;
 
   // ── Structured conversations (ConversationMessage-based) ──────────────
   conversations: ConversationMessage[];
@@ -208,6 +212,9 @@ export const useStore = create<Store>((set, get) => ({
   stepQuestion: null,
   setStepQuestion: (v) => set({ stepQuestion: v }),
   setBrowserAction: (action) => set({ browserAction: action }),
+  dataAgreed: null,
+  dataUseOpen: false,
+  setDataUseOpen: (v) => set({ dataUseOpen: v }),
 
   // ── Structured conversations ──────────────────────────────────────────
   conversations: [],

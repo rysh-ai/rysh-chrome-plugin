@@ -7,6 +7,7 @@ import { debugLog }   from './debug-log';
 import { BrowserActionExecutor } from './browser-executor';
 import { actionGuard } from './guard-deps';
 import { STORE_BUILD } from './panes';
+import { agreed, NEEDS_YES } from './data-use';
 import type { InputMode, OutputEvent, StatusEvent, PendingApproval, ConversationMessage, ContentBlock } from '../types';
 
 // Baked in at build time by Vite `define` (see vite.config.ts). The Makefile
@@ -168,6 +169,7 @@ class APIService {
     pageContext?: Record<string, string> | null,
     contentBlocks?: ContentBlock[] | null,
   ) {
+    if ((mode === 'prompt' || mode === 'chat') && !(await agreed())) throw new Error(NEEDS_YES);
     await this.ensurePane(token);
     if (!this._natsClient || !this._paneID) return;
 

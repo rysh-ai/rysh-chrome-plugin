@@ -20,7 +20,7 @@ function Words({ q }: { q: Question }) {
       <>
         <p className="mb-2">May the assistant read and use pages on {site}?</p>
         {q.address && <><p className="mb-1">It wants to open:</p><Box>{q.address}</Box></>}
-        <p className="mb-3 text-muted text-[11.5px]">The text of these pages is sent to rysh, and what the assistant knows from this chat can be typed into them. It asks again before it presses a button. You can remove the site in Settings.</p>
+        <p className="mb-3 text-muted text-[11.5px]">The text of these pages, also what is in their forms, is sent to rysh and to our AI provider with your messages while you are on this site. What the assistant knows from this chat can be typed into them. It asks again before it presses a button. You can remove the site in Settings.</p>
       </>
     );
   }

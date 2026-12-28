@@ -56,7 +56,7 @@ class AuthService {
   }
 
   async signOut() {
-    await storage.remove(['auth_token', 'auth_user', 'auth_time', 'server_url']);
+    await storage.remove(['auth_token', 'auth_user', 'auth_time', 'server_url', 'data_use_agreed']);
     this._currentUser = null;
     this._notify(null);
   }

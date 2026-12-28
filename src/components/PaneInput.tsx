@@ -4,6 +4,7 @@ import { apiService } from '../services/api';
 import { authService } from '../services/auth';
 import { MODE_PROMPT, MODE_PLACEHOLDER } from '../types';
 import type { ContentBlock } from '../types';
+import { needsYes } from './DataUse';
 
 const PROMPT_COLORS: Record<string, string> = {
   shell:  'text-[#34d399]',
@@ -41,7 +42,7 @@ export default function PaneInput() {
   const aiMode = inputMode === 'prompt' || inputMode === 'chat';
 
   async function handleCapture() {
-    if (capturing || isLoading) return;
+    if (capturing || isLoading || needsYes()) return;
     setCapturing(true);
     setErrorMessage(null);
     try {
@@ -92,6 +93,7 @@ export default function PaneInput() {
     const text = inputText.trim();
     // Allow an image-only submission (screenshot attached, no text).
     if ((!text && !pendingImage) || isLoading) return;
+    if (aiMode && needsYes()) return; // the text stays in the box
 
     const blocks: ContentBlock[] | null = pendingImage ? [pendingImage] : null;
 

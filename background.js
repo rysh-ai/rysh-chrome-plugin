@@ -1,6 +1,7 @@
 // background.js — MV3 service worker
 
 import authService from './authService.js';
+import { storage } from './storage.js';
 
 // ── Side panel: open on toolbar icon click ───────────────────────────────────
 // openPanelOnActionClick makes Chrome open the side panel automatically when
@@ -27,6 +28,9 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   return true; // keep channel open for async response
 });
 
+// The user's yes to what the extension sends (src/services/data-use.ts): before it no tab is looked at.
+const agreed = async () => (await storage.get('data_use_agreed')) === 1;
+
 async function handleMessage({ type }) {
   switch (type) {
     case 'CHECK_AUTH':
@@ -41,6 +45,7 @@ async function handleMessage({ type }) {
       return { ok: true };
 
     case 'GET_PAGE_CONTEXT': {
+      if (!(await agreed())) return { context: null };
       // Side panels share the window with the active browser tab, but
       // currentWindow refers to the side-panel window, not the tab window.
       // Query lastFocusedWindow first; fall back to currentWindow.
@@ -92,6 +97,7 @@ async function handleMessage({ type }) {
     }
 
     case 'CAPTURE_SCREENSHOT': {
+      if (!(await agreed())) return { error: 'The assistant needs your yes before you can send a message.' };
       // Capture the visible area of the active tab as a PNG data URL
       // (follow-up 1b — multimodal attach). Side panels share the window with
       // the active tab, but currentWindow refers to the panel window; resolve
