@@ -26,6 +26,12 @@ test('store manifest: no host permission, no web-accessible match, no content sc
   assert.deepEqual(sm.checkStoreManifest(m, '0.2.31'), []);
 });
 
+test('STORE-ACTIONS A5: the rights for browser actions are optional only, so an update asks nobody for more (ST-A1)', () => {
+  const m = sm.storeManifest(dev, '0.2.31');
+  assert.deepEqual([m.optional_permissions, m.optional_host_permissions], [['scripting'], ['https://*/*']]);
+  assert.deepEqual(sm.checkStoreManifest(m, '0.2.31'), []);
+});
+
 test('store manifest check refuses every broad or extra field', () => {
   const ok = sm.storeManifest(dev, '0.2.31');
   const cases: Array<[string, Manifest]> = [
@@ -35,8 +41,10 @@ test('store manifest check refuses every broad or extra field', () => {
     ['web accessible to rysh', { ...ok, web_accessible_resources: [{ resources: ['auth.html'], matches: ['https://*.rysh.ai/*'] }] }],
     ['web accessible to an extension', { ...ok, web_accessible_resources: [{ resources: ['auth.html'], extension_ids: ['*'] }] }],
     ['content script', { ...ok, content_scripts: [{ matches: ['https://*/*'], js: ['x.js'] }] }],
-    ['optional host', { ...ok, optional_host_permissions: ['https://*/*'] }],
-    ['optional permission', { ...ok, optional_permissions: ['downloads'] }],
+    ['optional http host', { ...ok, optional_host_permissions: ['https://*/*', 'http://*/*'] }],
+    ['optional all urls', { ...ok, optional_host_permissions: ['<all_urls>'] }],
+    ['optional permission', { ...ok, optional_permissions: ['scripting', 'downloads'] }],
+    ['no optional rights', { ...ok, optional_permissions: undefined, optional_host_permissions: undefined }],
     ['extra permission', { ...ok, permissions: [...(ok.permissions ?? []), 'cookies'] }],
     ['scripting', { ...ok, permissions: [...(ok.permissions ?? []), 'scripting'] }],
     ['missing permission', { ...ok, permissions: (ok.permissions ?? []).filter((p) => p !== 'identity') }],

@@ -28,7 +28,7 @@ class El {
 interface World { url: string; doc: string; el: El | null; opened: string[]; ran: number; worlds: Set<string>; g: ActionGuard; asked: Question[]; now: number; sites: Set<string> }
 
 /** One tab with one element. answer: what the user does with a question; it may change the world first. */
-function world(url: string, el: El | null, opts: { sites?: string[]; ready?: boolean; answer?: (q: Question, w: World, signal: AbortSignal) => boolean | Promise<boolean> } = {}): World {
+function world(url: string, el: El | null, opts: { sites?: string[]; ready?: boolean; held?: boolean; answer?: (q: Question, w: World, signal: AbortSignal) => boolean | Promise<boolean> } = {}): World {
   const w = { url, doc: 'd1', el, opened: [], ran: 0, worlds: new Set(), asked: [], now: 1_000_000, sites: new Set(opts.sites ?? ['shop.example']) } as unknown as World;
   const g = globalThis as any;
   const page: any = {};                                  // the isolated world of the document
@@ -58,6 +58,7 @@ function world(url: string, el: El | null, opts: { sites?: string[]; ready?: boo
     now: () => w.now,
   };
   w.g = new ActionGuard(deps);
+  if (!opts.held) w.g.release();
   return w;
 }
 const run = (w: World, action: string, params: Record<string, unknown> = {}) => w.g.execute({ request_id: 'r', action, params });
@@ -224,11 +225,11 @@ test('ST-A5: the connection is lost while a question is open: it closes as No, a
   const w = world(SHOP, el, { answer: (_q, _w, signal) => new Promise<boolean>((r) => { yes = r; signal.addEventListener('abort', () => { closed = true; }); }) });
   const first = run(w, 'click', { selector: 'b' });
   while (!w.asked.length) await new Promise((r) => setImmediate(r));
-  w.g.cancel();
+  w.g.hold('gone');
   yes(true);
   const r = await first;
   assert.deepEqual([r.success, closed, el.clicks], [false, true, 0]);
-  const now = world(SHOP, el, { answer: (_q, x) => { queueMicrotask(() => x.g.cancel()); return true; } });   // lost right after the Yes
+  const now = world(SHOP, el, { answer: (_q, x) => { queueMicrotask(() => x.g.hold('gone')); return true; } });   // lost right after the Yes
   assert.equal((await run(now, 'click', { selector: 'b' })).success, false);
   assert.equal(el.clicks, 0);
 });
@@ -236,8 +237,22 @@ test('ST-A5: the connection is lost while a question is open: it closes as No, a
 test('the store build uses the guard, ends it with the connection, and sends no tab for a share partner', () => {
   const src = readFileSync('src/services/api.ts', 'utf8');
   assert.match(src, /\(STORE_BUILD \? actionGuard : this\._browserExecutor\)\.execute\(/);
-  assert.equal(src.match(/actionGuard\.cancel\(\);/g)?.length, 2);
+  const fn = (name: string) => src.slice(src.indexOf(name), src.indexOf('\n  }\n', src.indexOf(name)));
+  for (const f of ['onClose(() => {', 'async clearHistory(', 'cancelPrompt()', 'async _handleInboundShareCommand(']) assert.match(fn(f), /actionGuard\.hold\(/, f);
+  assert.match(fn('async submitInput('), /actionGuard\.release\(\)/);
+  assert.equal(src.match(/actionGuard\.release\(\)/g)?.length, 1, 'only a message of the user starts it');
   assert.match(src, /if \(!token \|\| STORE_BUILD\) \{[\s\S]{0,300}\{ request_id: crypto\.randomUUID\(\), prompt \},\s*\);\s*return;/);
+});
+
+test('A5: no action before the user writes, and none after a stop until the user writes again', async () => {
+  const w = world(SHOP, new El('BUTTON', {}, 'Send'), { held: true });
+  assert.equal((await run(w, 'get_text')).success, false);
+  w.g.release();
+  assert.equal((await run(w, 'get_text')).success, true);
+  w.g.hold('The user pressed Stop');
+  const ran = w.ran;
+  assert.match((await run(w, 'click', { selector: 'b' })).error!, /pressed Stop/);
+  assert.deepEqual([w.ran, w.asked.length, w.el!.clicks], [ran, 0, 0]);
 });
 
 test('every build: check refuses what is no checkbox', async () => {
