@@ -170,7 +170,6 @@ class APIService {
   ) {
     await this.ensurePane(token);
     if (!this._natsClient || !this._paneID) return;
-    actionGuard.release();
 
     // ── Prompt mode: inject page context and call agentic actor ──────────────
     if (mode === 'prompt') {
@@ -198,6 +197,8 @@ class APIService {
 
       const promptPayload: Record<string, unknown> = { request_id: crypto.randomUUID(), prompt: finalPrompt };
       if (contentBlocks && contentBlocks.length) promptPayload.content_blocks = contentBlocks;
+      // Only here and in chat mode, right before the message: it ends a task that still runs. A ## command does not.
+      actionGuard.release();
       this._natsClient.publish(
         `rysh.pane.${this._paneID}.llm_prompt_execution.inbox`,
         TAG_AGENTIC_PROMPT,
@@ -210,6 +211,7 @@ class APIService {
     if (mode === 'chat') {
       const chatPayload: Record<string, unknown> = { request_id: crypto.randomUUID(), prompt: text };
       if (contentBlocks && contentBlocks.length) chatPayload.content_blocks = contentBlocks;
+      actionGuard.release();
       this._natsClient.publish(
         `rysh.pane.${this._paneID}.llm_prompt_execution.inbox`,
         TAG_AGENTIC_PROMPT,

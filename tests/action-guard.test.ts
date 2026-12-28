@@ -38,7 +38,7 @@ function world(url: string, el: El | null, opts: { sites?: string[]; ready?: boo
   page.HTMLInputElement = El; page.HTMLTextAreaElement = El;
   page.__rysh_resolve_selector = () => w.el;
   Object.defineProperty(g, 'location', { configurable: true, get: () => new URL(w.url) });
-  g.document = { querySelector: () => w.el, querySelectorAll: () => (w.el ? [w.el] : []), body: w.el, title: 'T', get activeElement() { return w.focus ?? w.el; }, get baseURI() { return w.base || w.url; } };
+  g.document = { querySelector: () => w.el, querySelectorAll: () => (w.el ? [w.el] : []), body: new El('BODY', {}, 'text'), title: 'T', get activeElement() { return w.focus ?? w.el; }, get baseURI() { return w.base || w.url; } };
   const tab = () => ({ id: w.tab, url: w.url, title: 'T', windowId: 1 });
   g.chrome = {
     tabs: {

@@ -20,9 +20,12 @@ export const actionGuard = new ActionGuard({
   allowed: (site) => chrome.permissions.contains(siteRights(site)),
   ask: (q, signal) => new Promise((resolve) => {
     const { setStepQuestion } = useStore.getState();
-    const answer = (yes: boolean) => { setStepQuestion(null); resolve(yes); };
-    signal.addEventListener('abort', () => answer(false), { once: true });
-    setStepQuestion({ q, answer });
+    const mine = { q, answer: (yes: boolean) => {
+      if (useStore.getState().stepQuestion === mine) setStepQuestion(null); // a late answer leaves a newer question alone
+      resolve(yes);
+    } };
+    signal.addEventListener('abort', () => mine.answer(false), { once: true });
+    setStepQuestion(mine);
   }),
   now: () => Date.now(),
 });
