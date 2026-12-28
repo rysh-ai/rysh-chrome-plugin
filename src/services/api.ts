@@ -5,6 +5,8 @@ import { storage }    from './storage';
 import { NATSClient } from './nats-client';
 import { debugLog }   from './debug-log';
 import { BrowserActionExecutor } from './browser-executor';
+import { actionGuard } from './guard-deps';
+import { STORE_BUILD } from './panes';
 import type { InputMode, OutputEvent, StatusEvent, PendingApproval, ConversationMessage, ContentBlock } from '../types';
 
 // Baked in at build time by Vite `define` (see vite.config.ts). The Makefile
@@ -111,6 +113,7 @@ class APIService {
     });
     this._natsClient.onClose(() => {
       debugLog('WS disconnected (onClose) — reconnecting');
+      actionGuard.cancel();
       this._disconnectHandlers.forEach(h => h());
     });
     debugLog('connecting WS...');
@@ -261,6 +264,7 @@ class APIService {
 
   async clearHistory(token: string): Promise<void> {
     if (this._natsClient) {
+      actionGuard.cancel();
       this._natsClient.close();
       this._natsClient = null;
     }
@@ -415,8 +419,9 @@ class APIService {
     if (!this._natsClient || !this._paneID) return;
 
     const token = await storage.get('auth_token') as string | null;
-    if (!token) {
-      debugLog('share command: no auth token, submitting without context');
+    // Web Store build: a message of a share partner never takes the user's tab along.
+    if (!token || STORE_BUILD) {
+      debugLog('share command: submitting without page context');
       this._natsClient.publish(
         `rysh.pane.${this._paneID}.llm_prompt_execution.inbox`,
         TAG_AGENTIC_PROMPT,
@@ -592,8 +597,8 @@ class APIService {
         metadata: { action, request_id: requestId },
       }));
 
-      // Execute the browser action.
-      const result = await this._browserExecutor.execute({
+      // The Web Store build goes through the guard: allowed sites, and a question before a risky step.
+      const result = await (STORE_BUILD ? actionGuard : this._browserExecutor).execute({
         request_id: requestId,
         action,
         params: (payload.params as Record<string, any>) || {},

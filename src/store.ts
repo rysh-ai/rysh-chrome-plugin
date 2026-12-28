@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { InputMode, Message, PendingApproval, ConversationMessage } from './types';
 import { MODE_CYCLE } from './types';
+import type { Question } from './services/action-guard';
 
 // Per-mode history (newest-first, matching internal/web).
 interface PerModeStr { shell: string; prompt: string; rysh: string; chat: string; }
@@ -93,6 +94,9 @@ interface Store {
 
   // ── Browser action ──────────────────────────────────────────────────────
   browserAction: string | null;
+  /** The question before a step in a page (services/action-guard.ts). */
+  stepQuestion: { q: Question; answer: (yes: boolean) => void } | null;
+  setStepQuestion: (v: { q: Question; answer: (yes: boolean) => void } | null) => void;
   setBrowserAction: (action: string | null) => void;
 
   // ── Structured conversations (ConversationMessage-based) ──────────────
@@ -201,6 +205,8 @@ export const useStore = create<Store>((set, get) => ({
 
   // ── Browser action ──────────────────────────────────────────────────────
   browserAction: null,
+  stepQuestion: null,
+  setStepQuestion: (v) => set({ stepQuestion: v }),
   setBrowserAction: (action) => set({ browserAction: action }),
 
   // ── Structured conversations ──────────────────────────────────────────

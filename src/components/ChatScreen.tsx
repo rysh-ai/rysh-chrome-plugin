@@ -7,6 +7,7 @@ import PaneOutput from './PaneOutput';
 import PaneInput from './PaneInput';
 import ErrorBanner from './ErrorBanner';
 import ApprovalDialog from './ApprovalDialog';
+import StepQuestion from './StepQuestion';
 import BrowserActionIndicator from './BrowserActionIndicator';
 import DebugOverlay from './DebugOverlay';
 import PanesTab from './PanesTab';
@@ -158,6 +159,7 @@ export default function ChatScreen() {
           </div>
         </>
       )}
+      <StepQuestion />
       <DebugOverlay />
     </div>
   );

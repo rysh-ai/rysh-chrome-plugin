@@ -1,8 +1,10 @@
 // selector-resolver.ts — Content script injected into pages to provide the
 // unified __rysh_resolve_selector function for browser actions.
 
+import type { Place } from './browser-executor';
+
 /**
- * Inject the __rysh_resolve_selector function into the given tab's main world.
+ * Inject the __rysh_resolve_selector function into the given tab: its main world, or the place given.
  * The function supports multiple selector strategies:
  *   - CSS selector (default): "#login-button", ".submit-btn"
  *   - XPath: "xpath:..." or "//" prefix
@@ -11,10 +13,10 @@
  *   - Role: "role:..." (matches role attribute)
  *   - Test ID: "testid:..." (matches data-testid)
  */
-export async function injectSelectorResolver(tabId: number): Promise<void> {
+export async function injectSelectorResolver(tabId: number, place: Place = { target: { tabId }, world: 'MAIN' }): Promise<void> {
   try {
     await chrome.scripting.executeScript({
-      target: { tabId },
+      ...place,
       func: () => {
         // Skip if already injected.
         if ((window as any).__rysh_resolve_selector) return;
@@ -107,7 +109,6 @@ export async function injectSelectorResolver(tabId: number): Promise<void> {
           return pool[index] ?? null;
         };
       },
-      world: 'MAIN',
     });
   } catch {
     // Script injection may fail on protected pages — silently ignore

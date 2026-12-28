@@ -62,6 +62,9 @@ async function handleMessage({ type }) {
       }
 
       try {
+        // STORE-ACTIONS A2b: page text only from a site the user allowed. A click on the icon gives activeTab, which would
+        // let the read below work on any page. The full build has every site in its manifest, so this is true there.
+        if (!(await chrome.permissions.contains({ origins: [`${new URL(url).protocol}//${new URL(url).hostname}/*`] }))) throw new Error('site not allowed');
         const [{ result }] = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
           func: () => {
@@ -82,7 +85,7 @@ async function handleMessage({ type }) {
         });
         return { context: result };
       } catch (err) {
-        // Script injection failed (CSP, cross-origin iframe, etc.) — return
+        // Site not allowed, or script injection failed (CSP, etc.) — return
         // what we already know from the tab metadata.
         return { context: { url, title: tab.title ?? '', selected: '', description: '', body: '' } };
       }

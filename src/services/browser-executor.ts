@@ -20,6 +20,11 @@ export interface BrowserActionResult {
   screenshot?: string; // base64 PNG
 }
 
+/** Where the page functions run. */
+export type Place = Pick<chrome.scripting.ScriptInjection<any, any>, 'target' | 'world'>;
+/** Ties an executor to one tab and place (action-guard.ts); without it: the active tab, the page's own world. */
+export interface Pin { tab: chrome.tabs.Tab; place: Place }
+
 const PROTECTED_PREFIXES = ['chrome://', 'chrome-extension://', 'about:', 'devtools://'];
 
 function isProtectedUrl(url: string): boolean {
@@ -50,6 +55,8 @@ const pageEval: ((code: string) => any) | null =
       };
 
 export class BrowserActionExecutor {
+  constructor(private pin?: Pin) {}
+
   /**
    * Dispatch an action request to the appropriate handler.
    */
@@ -58,6 +65,11 @@ export class BrowserActionExecutor {
     if (STORE_BUILD) {
       return { request_id: req.request_id, success: false, error: 'browser actions are not in the Web Store build' };
     }
+    return this.run(req);
+  }
+
+  /** execute without the build check; in the Web Store build only action-guard.ts calls it, with a pin. */
+  async run(req: BrowserActionRequest): Promise<BrowserActionResult> {
     debugLog(`browser-executor: ${req.action} ${JSON.stringify(req.params).slice(0, 100)}`);
     try {
       const handler = this.getHandler(req.action);
@@ -73,7 +85,7 @@ export class BrowserActionExecutor {
       if (needsResolver.includes(req.action)) {
         const tab = await this.getActiveTab();
         if (tab?.id && !isProtectedUrl(tab.url || '')) {
-          await injectSelectorResolver(tab.id);
+          await injectSelectorResolver(tab.id, this.place(tab));
         }
       }
 
@@ -129,8 +141,7 @@ export class BrowserActionExecutor {
   private async back(): Promise<any> {
     const tab = await this.getActiveTab();
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: () => window.history.back(),
     });
     await this.sleep(500);
@@ -140,8 +151,7 @@ export class BrowserActionExecutor {
   private async forward(): Promise<any> {
     const tab = await this.getActiveTab();
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: () => window.history.forward(),
     });
     await this.sleep(500);
@@ -161,8 +171,7 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string, text: string | null, index: number) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
@@ -186,8 +195,7 @@ export class BrowserActionExecutor {
     if (params.text === undefined) return { error: 'Missing required parameter: text' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: async (selector: string, text: string, clear: boolean) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
@@ -239,8 +247,7 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string, value: string | null, text: string | null) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
@@ -267,13 +274,13 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string, checked: boolean) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
         const el = resolve(selector) as HTMLInputElement;
         if (!el) return { error: `Element not found: ${selector}` };
+        if (el.type !== 'checkbox' && el.type !== 'radio') return { error: `Not a checkbox: ${selector}` };
         if (el.checked !== checked) el.click();
         return { checked: el.checked, selector };
       },
@@ -286,8 +293,7 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string) => {
         const resolve = (window as any).__rysh_resolve_selector;
         if (!resolve) return { error: 'Selector resolver not injected' };
@@ -307,8 +313,7 @@ export class BrowserActionExecutor {
     if (!params.key) return { error: 'Missing required parameter: key' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (key: string, modifiers: string[]) => {
         const opts: KeyboardEventInit = {
           key, bubbles: true, cancelable: true,
@@ -334,8 +339,7 @@ export class BrowserActionExecutor {
     }
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (fromSel: string, toSel: string) => {
         const from = document.querySelector(fromSel);
         const to = document.querySelector(toSel);
@@ -358,8 +362,7 @@ export class BrowserActionExecutor {
     if (!params.direction) return { error: 'Missing required parameter: direction' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (direction: string, amount: number, selector: string | null) => {
         const target = selector ? document.querySelector(selector) : null;
         const scrollTarget = target || window;
@@ -384,8 +387,7 @@ export class BrowserActionExecutor {
     const tab = await this.getActiveTab();
     const timeout = params.timeout_ms ?? 10000;
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string | null, timeoutMs: number, needsVisible: boolean) => {
         return new Promise<any>((resolve) => {
           if (!selector) {
@@ -428,8 +430,7 @@ export class BrowserActionExecutor {
   private async getText(params: { selector?: string }): Promise<any> {
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string | null) => {
         const el = selector ? document.querySelector(selector) : document.body;
         if (!el) return { error: `Element not found: ${selector}` };
@@ -444,8 +445,7 @@ export class BrowserActionExecutor {
   private async getHtml(params: { selector?: string; outer?: boolean }): Promise<any> {
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string | null, outer: boolean) => {
         const el = selector ? document.querySelector(selector) : document.body;
         if (!el) return { error: `Element not found: ${selector}` };
@@ -461,8 +461,7 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string, attributes: string[], limit: number) => {
         let els: NodeListOf<Element>;
         try {
@@ -499,8 +498,7 @@ export class BrowserActionExecutor {
     if (!params.selector) return { error: 'Missing required parameter: selector' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: (selector: string) => {
         const el = document.querySelector(selector) as HTMLInputElement;
         if (!el) return { error: `Element not found: ${selector}` };
@@ -581,8 +579,7 @@ export class BrowserActionExecutor {
     if (!params.code) return { error: 'Missing required parameter: code' };
     const tab = await this.getActiveTab();
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id! },
-      world: 'MAIN',
+      ...this.place(tab),
       func: pageEval,
       args: [params.code],
     });
@@ -591,7 +588,12 @@ export class BrowserActionExecutor {
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  private async getActiveTab(): Promise<chrome.tabs.Tab> {
+  private place(tab: chrome.tabs.Tab): Place {
+    return this.pin?.place ?? { target: { tabId: tab.id! }, world: 'MAIN' };
+  }
+
+  async getActiveTab(): Promise<chrome.tabs.Tab> {
+    if (this.pin) return this.pin.tab;
     // Try lastFocusedWindow first (works better from side panels).
     const [lastFocused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (lastFocused?.id) return lastFocused;

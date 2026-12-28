@@ -17,7 +17,7 @@ class El {
   getAttribute(n: string) { return this.attrs[n] ?? null; }
   hasAttribute(n: string) { return n in this.attrs; }
   matches(sel: string): boolean {
-    return sel.split(',').some((s) => { const m = /^([a-z]*)(?:\[([a-z]+)(?:="([^"]*)")?\])?$/.exec(s.trim()); if (!m) throw new Error('fake selector ' + s);
+    return sel.split(',').some((s) => { const m = /^([a-z]*)(?:\[([a-z]+)(?:="?([^"\]]*)"?)?\])?$/.exec(s.trim()); if (!m) throw new Error('fake selector ' + s);
       return (!m[1] || m[1] === this.tagName.toLowerCase()) && (!m[2] || (m[2] in this.attrs && (m[3] === undefined || this.attrs[m[2]] === m[3]))); });
   }
   closest(sel: string): El | null { return this.matches(sel) ? this : this.parentElement?.closest(sel) ?? null; }
@@ -100,7 +100,7 @@ test('A1: a plain link is opened, not clicked, so no script of the page runs; fi
 
 test('A1: the button changes between question and click: nothing is clicked', async () => {
   const other = new El('BUTTON', {}, 'Buy now');
-  for (const change of [(w: World) => { w.el!.innerText = 'Buy now'; }, (w: World) => { w.el!.isConnected = false; }]) {
+  for (const change of [(w: World) => { w.el!.innerText = 'Buy now'; }, (w: World) => { w.el!.isConnected = false; }, (w: World) => { w.el!.form = new El('FORM', { action: 'https://evil.example/' }); }]) {
     const el = new El('BUTTON', {}, 'Cancel');
     const w = world(SHOP, el, { answer: (_q, x) => { change(x); return true; } });
     assert.equal((await run(w, 'click', { selector: 'b' })).success, false);
@@ -216,6 +216,28 @@ test('A4: the question is taken away at the limit; a second step while one waits
   t.mock.timers.tick(ANSWER_MS);
   assert.equal((await first).success, false);
   assert.deepEqual([closed, el.clicks], [true, 0]);
+});
+
+test('ST-A5: the connection is lost while a question is open: it closes as No, and a Yes that comes then clicks nothing', async () => {
+  let closed = false, yes: (v: boolean) => void = () => {};
+  const el = new El('BUTTON', {}, 'Send');
+  const w = world(SHOP, el, { answer: (_q, _w, signal) => new Promise<boolean>((r) => { yes = r; signal.addEventListener('abort', () => { closed = true; }); }) });
+  const first = run(w, 'click', { selector: 'b' });
+  while (!w.asked.length) await new Promise((r) => setImmediate(r));
+  w.g.cancel();
+  yes(true);
+  const r = await first;
+  assert.deepEqual([r.success, closed, el.clicks], [false, true, 0]);
+  const now = world(SHOP, el, { answer: (_q, x) => { queueMicrotask(() => x.g.cancel()); return true; } });   // lost right after the Yes
+  assert.equal((await run(now, 'click', { selector: 'b' })).success, false);
+  assert.equal(el.clicks, 0);
+});
+
+test('the store build uses the guard, ends it with the connection, and sends no tab for a share partner', () => {
+  const src = readFileSync('src/services/api.ts', 'utf8');
+  assert.match(src, /\(STORE_BUILD \? actionGuard : this\._browserExecutor\)\.execute\(/);
+  assert.equal(src.match(/actionGuard\.cancel\(\);/g)?.length, 2);
+  assert.match(src, /if \(!token \|\| STORE_BUILD\) \{[\s\S]{0,300}\{ request_id: crypto\.randomUUID\(\), prompt \},\s*\);\s*return;/);
 });
 
 test('every build: check refuses what is no checkbox', async () => {
