@@ -113,7 +113,8 @@ class APIService {
     });
     this._natsClient.onClose(() => {
       debugLog('WS disconnected (onClose) — reconnecting');
-      actionGuard.cancel();
+      // After a new connection no old action is taken up again: the user writes first.
+      actionGuard.hold('The connection was lost, the user has not written since');
       this._disconnectHandlers.forEach(h => h());
     });
     debugLog('connecting WS...');
@@ -169,6 +170,7 @@ class APIService {
   ) {
     await this.ensurePane(token);
     if (!this._natsClient || !this._paneID) return;
+    actionGuard.release();
 
     // ── Prompt mode: inject page context and call agentic actor ──────────────
     if (mode === 'prompt') {
@@ -235,6 +237,7 @@ class APIService {
   }
 
   cancelPrompt() {
+    actionGuard.hold('The user pressed Stop');
     if (!this._natsClient || !this._paneID) return;
     this._natsClient.publish(`rysh.pane.${this._paneID}.llm_prompt_execution.inbox`, TAG_AGENTIC_CANCEL, {});
   }
@@ -264,7 +267,7 @@ class APIService {
 
   async clearHistory(token: string): Promise<void> {
     if (this._natsClient) {
-      actionGuard.cancel();
+      actionGuard.hold('The chat was closed');
       this._natsClient.close();
       this._natsClient = null;
     }
@@ -417,6 +420,7 @@ class APIService {
    */
   private async _handleInboundShareCommand(prompt: string, sender = 'remote') {
     if (!this._natsClient || !this._paneID) return;
+    actionGuard.hold('A task of a share partner does not use the browser of the user');
 
     const token = await storage.get('auth_token') as string | null;
     // Web Store build: a message of a share partner never takes the user's tab along.

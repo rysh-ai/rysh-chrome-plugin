@@ -30,7 +30,7 @@ export interface GuardDeps {
 }
 
 class Refused extends Error {}
-const LOST = 'The connection was lost, nothing was done';
+const LOST = 'The task was stopped, nothing was done';
 
 /** The host name of an https address, null for everything else. */
 export function siteOf(url: string | undefined): string | null {
@@ -56,13 +56,20 @@ type Seen = { error: string } | { kind: 'field' } | { kind: 'link'; href: string
 export class ActionGuard {
   private waiting = false;
   private lost = new AbortController();
+  private held: string | null = 'The user has not asked for anything yet';
 
   constructor(private deps: GuardDeps) {}
 
-  /** The connection to the server is gone: an open question closes as No and no step under way clicks any more. */
-  cancel(): void {
+  /** No action from now on (Stop, connection lost, a task of a share partner): an open question closes as No. */
+  hold(why: string): void {
+    this.held = why;
     this.lost.abort();
     this.lost = new AbortController();
+  }
+
+  /** The user wrote a message: its task may use the browser. */
+  release(): void {
+    this.held = null;
   }
 
   async execute(req: BrowserActionRequest): Promise<BrowserActionResult> {
@@ -71,6 +78,7 @@ export class ActionGuard {
     try {
       if (!this.deps.ready()) throw new Refused('browser actions are not in the Web Store build');
       if (!ACTIONS.includes(req.action)) throw new Refused(`This version of the extension does not do: ${req.action}`);
+      if (this.held) throw new Refused(this.held);
       if (this.waiting) throw new Refused('Another step waits for an answer of the user');
       return { request_id: req.request_id, success: true, result: await this.step(req, deadline, lost) };
     } catch (err) {

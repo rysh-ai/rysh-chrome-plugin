@@ -4,6 +4,7 @@ import { authService } from '../services/auth';
 import { apiService }  from '../services/api';
 import { storage }     from '../services/storage';
 import ModeIndicator from './ModeIndicator';
+import AllowedSites from './AllowedSites';
 
 /** Copies text to clipboard with a fallback for restricted contexts. */
 async function copyToClipboard(text: string) {
@@ -276,6 +277,8 @@ export default function Header() {
                 Default workspace — CLI works without any extra config.
               </p>
             )}
+
+            <AllowedSites />
 
             <button
               onClick={saveSettings}

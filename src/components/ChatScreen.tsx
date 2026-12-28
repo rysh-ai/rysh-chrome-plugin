@@ -146,9 +146,9 @@ export default function ChatScreen() {
         <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'text-text' : 'text-dim'} onClick={() => setTab('chat')}>Browser pane</button>
         <button type="button" role="tab" aria-selected={tab === 'panes'} className={tab === 'panes' ? 'text-text' : 'text-dim'} onClick={() => setTab('panes')}>My panes</button>
       </div>
+      <BrowserActionIndicator action={browserAction} onStop={() => { apiService.cancelPrompt(); useStore.getState().setBrowserAction(null); }} />
       {tab === 'panes' ? <PanesTab /> : (
         <>
-          <BrowserActionIndicator action={browserAction} />
           <PaneOutput />
           <ErrorBanner />
           <ApprovalDialog />

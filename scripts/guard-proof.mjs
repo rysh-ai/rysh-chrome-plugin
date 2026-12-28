@@ -35,8 +35,9 @@ await build({
   stdin: { contents: "export { ActionGuard, ANSWER_MS } from './src/services/action-guard';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'iife', globalName: 'G', outfile: path.join(dir, 'ext', 'g.js'), define: { __RYSH_STORE_BUILD__: 'true' }, logLevel: 'error',
 });
-writeFileSync(path.join(dir, 'ext', 'p.html'), '<!doctype html><script src="g.js"></script>');
-writeFileSync(path.join(dir, 'ext', 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'guard proof', version: '1', permissions: ['tabs', 'scripting'], host_permissions: ['https://shop.example/*', 'https://evil.example/*'] }));
+writeFileSync(path.join(dir, 'ext', 'p.html'), '<!doctype html><button id="give">give</button><script src="g.js"></script><script src="p.js"></script>');
+writeFileSync(path.join(dir, 'ext', 'p.js'), "document.getElementById('give').onclick = async () => { window.given = await chrome.permissions.request({ permissions: ['scripting'], origins: ['https://shop.example/*'] }); };");
+writeFileSync(path.join(dir, 'ext', 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'guard proof', version: '1', permissions: ['tabs'], optional_permissions: ['scripting'], host_permissions: ['https://shop.example/*', 'https://evil.example/*'] }));
 
 let bad = 0;
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
@@ -48,6 +49,11 @@ try {
   const { id } = await (await browser.target().createCDPSession()).send('Extensions.loadUnpacked', { path: path.join(dir, 'ext') });
   const panel = await browser.newPage();
   await panel.goto(`chrome-extension://${id}/p.html`);
+  const right = () => panel.evaluate(async () => [!!chrome.scripting, await chrome.permissions.contains({ permissions: ['scripting'] })]);
+  check('scripting is not there before the user gives it', await right(), [false, false]);
+  await panel.click('#give');
+  await panel.waitForFunction(() => window.given !== undefined);
+  check('and is there in the open panel right after', await right(), [true, true]);
   const shop = await browser.newPage();
   const fresh = async (p = '/contact') => { await shop.goto('https://shop.example' + p); await shop.bringToFront(); };
   // one action; answer and during run in the panel while the question is open
@@ -57,7 +63,7 @@ try {
     const loaded = (id) => new Promise((r) => { const f = (i, c) => { if (i === id && c.status === 'complete') { chrome.tabs.onUpdated.removeListener(f); r(); } }; chrome.tabs.onUpdated.addListener(f); });
     const g = new G.ActionGuard({
       ready: () => true, now: () => now,
-      allowed: async (s) => list.has(s) && chrome.permissions.contains({ origins: [`https://${s}/*`] }),
+      allowed: async (s) => list.has(s) && chrome.permissions.contains({ permissions: ['scripting'], origins: [`https://${s}/*`] }),
       ask: async (q) => {
         asked.push(q);
         const id = await tabId();
@@ -66,10 +72,11 @@ try {
         if (during === 'rename') await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', func: () => { document.getElementById('send').textContent = 'Buy now'; } });
         if (during === 'remove') list.clear();
         if (during === 'late') now = G.ANSWER_MS;
-        if (during === 'lost') g.cancel();
+        if (during === 'lost') g.hold('lost');
         return answer;
       },
     });
+    g.release();
     return { ...(await g.execute({ request_id: 'r', action, params })), asked };
   }, action, params, answer, during, sites);
   const clicks = () => shop.evaluate(() => window.n);

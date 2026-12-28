@@ -1,7 +1,7 @@
 // CHROME b SB-1 Option A (T2 ledger 1880/1881): the Web Store build carries no host permission at all (activeTab
-// only), no web-accessible resource any site can load, and no content script; the browser-pane executor is left
-// out of it, and so is scripting (T2 1883 LOW-S1: only the executor used it). scripts/package-store.sh refuses a store manifest that has any of them, an extra or missing
-// permission, a key or update_url field, optional permissions, or another version.
+// only; since STORE-ACTIONS A5 scripting and https sites are optional, given by the user), no web-accessible resource any site can load, and no content script; the browser-pane executor is left
+// behind the guard (action-guard.ts). scripts/package-store.sh refuses a store manifest that has any of them, an extra or missing
+// permission, a key or update_url field, other optional permissions, or another version.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -63,7 +63,7 @@ test('store manifest check refuses every broad or extra field', () => {
   assert.notDeepEqual(sm.checkStoreManifest(ok, '0.2.32'), [], 'another version');
 });
 
-test('the store build leaves the browser-pane executor out', () => {
+test('the store build refuses the browser-pane executor without the guard', () => {
   const src = readFileSync('src/services/browser-executor.ts', 'utf8');
   assert.match(src, /if \(STORE_BUILD\) \{\s*return \{ request_id: req\.request_id, success: false, error: 'browser actions are not in the Web Store build' \};/);
 });

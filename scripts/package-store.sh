@@ -6,10 +6,11 @@
 #  1. clean tree, version shape, load1 < 30; every RYSH_* and VITE_* unset; under credless;
 #  2. rm -rf dist; VITE_RYSH_SERVER_URL=https://rysh.ai npm run build:store (https only, LOW-C1);
 #  3. dist/manifest.json becomes scripts/store-manifest.cjs storeManifest(): version = <version>, and (T2 1880 SB-1
-#     Option A) no host_permissions, optional permissions, web_accessible_resources, content_scripts,
-#     externally_connectable, key or update_url: activeTab only, and the build's browser-pane executor answers no;
+#     Option A) no host_permissions, web_accessible_resources, content_scripts,
+#     externally_connectable, key or update_url; optional only: scripting and https://*/*, which the user gives site
+#     by site (STORE-ACTIONS A5; browser actions go through src/services/action-guard.ts);
 #  4. checks (any miss exits 4, no zip kept): checkStoreManifest() = [] (exactly the 5 permissions storage,
-#     activeTab, tabs, sidePanel, identity (scripting is dev-only, T2 1883 LOW-S1); none of the fields above; the version); no *.map file and no
+#     activeTab, tabs, sidePanel, identity ; exactly the two optional rights; none of the fields above; the version); no *.map file and no
 #     sourceMappingURL in dist; no __RYSH_DEFAULT_SERVER_URL__ token left; no http://localhost or http://127.0.0.1; no eval( or new Function( (CWS-RYSH 5770566f: no remote code);
 #  5. zip to out/rysh-chrome-store-<version>.zip, unzip -l re-checks no .map, sha256 + checks to
 #     out/rysh-chrome-store-<version>.txt (login-masked, login count 0).
@@ -53,6 +54,7 @@ fs.writeFileSync(path, JSON.stringify(m, null, 2) + '\n');
 const miss = checkStoreManifest(JSON.parse(fs.readFileSync(path, 'utf8')), ver);
 for (const x of miss) console.log('MISS: ' + x);
 console.log('manifest permissions ' + [...m.permissions].sort().join(','));
+console.log('manifest optional ' + [...m.optional_permissions, ...m.optional_host_permissions].join(','));
 console.log('manifest fields ' + Object.keys(m).sort().join(','));
 process.exitCode = miss.length ? 4 : 0;
 JS
