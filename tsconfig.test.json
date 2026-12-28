@@ -25,6 +25,8 @@
     "src/services/panes.ts",
     "src/services/signin.ts",
     "src/services/browser-executor.ts",
-    "src/services/action-guard.ts"
+    "src/services/action-guard.ts",
+    "src/services/api.ts",
+    "src/globals.d.ts"
   ]
 }
