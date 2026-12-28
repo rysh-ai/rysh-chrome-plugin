@@ -5,6 +5,7 @@ import { storage }    from './storage';
 import { NATSClient } from './nats-client';
 import { debugLog }   from './debug-log';
 import { BrowserActionExecutor } from './browser-executor';
+import { STORE_BUILD } from './panes';
 import type { InputMode, OutputEvent, StatusEvent, PendingApproval, ConversationMessage, ContentBlock } from '../types';
 
 // Baked in at build time by Vite `define` (see vite.config.ts). The Makefile
@@ -415,8 +416,9 @@ class APIService {
     if (!this._natsClient || !this._paneID) return;
 
     const token = await storage.get('auth_token') as string | null;
-    if (!token) {
-      debugLog('share command: no auth token, submitting without context');
+    // Web Store build: a message of a share partner never takes the user's tab along.
+    if (!token || STORE_BUILD) {
+      debugLog('share command: submitting without page context');
       this._natsClient.publish(
         `rysh.pane.${this._paneID}.llm_prompt_execution.inbox`,
         TAG_AGENTIC_PROMPT,
