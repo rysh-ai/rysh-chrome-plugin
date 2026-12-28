@@ -77,9 +77,9 @@ test('an update keeps no yes from before, and signing out takes it back', async 
 test('the words are the ones records wrote', () => {
   const flat = (f: string) => readFileSync(f, 'utf8').replace(/\s+/g, ' ');
   const screen = flat('src/components/DataUse.tsx');
-  for (const w of ['What rysh sends', 'Each message you send in AI mode goes to rysh with the address and title of the tab you are on. On a site you allow, the text of the page goes too, also what is in its forms. We send it to our server and to our AI provider to answer you. If you share your pane, the people in it see the answers.',
+  for (const w of ['What rysh sends', 'Each message you send in AI mode goes to rysh with the address and title of the tab you are on. On a site you allow, the text of the page goes too, also what is in its forms, and the assistant reads more pages there while it works on your task. A picture of the tab goes only when you attach one. We send it to our server and to our AI provider to answer you. If you share your pane, the people in it see the answers.',
     'You allow sites one by one, and can remove them in Settings.', 'https://rysh.ai/privacy', 'Privacy Policy', 'Agree and continue', 'Not now']) assert.ok(screen.includes(w), w);
-  assert.ok(flat('src/components/StepQuestion.tsx').includes('The text of these pages, also what is in their forms, is sent to rysh and to our AI provider with your messages while you are on this site. What the assistant knows from this chat can be typed into them. It asks again before it presses a button. You can remove the site in Settings.'));
+  assert.ok(flat('src/components/StepQuestion.tsx').includes('The text of these pages, also what is in their forms, is sent to rysh and to our AI provider, with your messages while you are on this site and while the assistant works here. What the assistant knows from this chat can be typed into them. It asks again before it presses a button. You can remove the site in Settings.'));
   const signin = flat('auth.html');
   assert.ok(signin.includes('Your key is kept in this browser and sent only to your rysh server.'));
   assert.doesNotMatch(signin, /Privacy first|stores only/);

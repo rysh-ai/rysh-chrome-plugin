@@ -37,7 +37,7 @@ export default function DataUse() {
       <div className="bg-[#1a1a24] border-2 border-[#4f46e5] rounded-[12px] px-5 py-4 max-w-[340px] w-[92%] max-h-[92%] overflow-auto shadow-xl mx-2 text-text text-[12.5px] leading-relaxed">
         <h2 id="data-use-title" className="mb-2 text-[14px] font-semibold">What rysh sends</h2>
         <p className="mb-2">
-          Each message you send in AI mode goes to rysh with the address and title of the tab you are on. On a site you allow, the text of the page goes too, also what is in its forms. We send it to our server and to our AI provider to answer you. If you share your pane, the people in it see the answers.
+          Each message you send in AI mode goes to rysh with the address and title of the tab you are on. On a site you allow, the text of the page goes too, also what is in its forms, and the assistant reads more pages there while it works on your task. A picture of the tab goes only when you attach one. We send it to our server and to our AI provider to answer you. If you share your pane, the people in it see the answers.
         </p>
         <p className="mb-3">
           You allow sites one by one, and can remove them in Settings.{' '}
